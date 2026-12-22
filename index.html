@@ -1,0 +1,3091 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi Diario Calórico</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            200: '#bbf7d0',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Suavizado general y estilos de scrollbar sutiles */
+        body {
+            background-color: #f8faf9;
+            color: #1e293b;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #ffffff;
+            width: 20px;
+            height: 20px;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .pulse-ring {
+            animation: pulseRing 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45); }
+            70% { box-shadow: 0 0 0 18px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+        /* Scroll horizontal limpio para fila "Repetir reciente" */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-16 antialiased">
+
+    <!-- Header -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30">
+        <div class="max-w-2xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                        <i data-lucide="leaf" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">Mi Diario Calórico</h1>
+                        <p id="currentDateLabel" class="text-[11px] text-slate-500 font-medium capitalize">Hoy</p>
+                    </div>
+                </div>
+                <!-- Botones de acción en móvil -->
+                <div class="flex sm:hidden items-center gap-1.5">
+                    <button onclick="openAccountModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-1 relative" title="Mi cuenta y sincronización">
+                        <span id="cloudStatusDotMobile" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                        <span id="headerUserAvatarMobile" class="w-5 h-5 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center">U</span>
+                    </button>
+                    <button onclick="openSettingsModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="Configurar meta diaria">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="openNewDayModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition-colors" title="Reiniciar día seleccionado">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Selector de fecha < Hoy > -->
+            <div class="flex items-center justify-between sm:justify-center gap-1 bg-slate-100/90 border border-slate-200/80 rounded-2xl p-1">
+                <button type="button" id="prevDateBtn" onclick="navigateDate(-1)" class="p-1.5 rounded-xl text-slate-600 hover:bg-white hover:text-slate-900 transition-colors" title="Día anterior">
+                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                </button>
+                <button type="button" id="dateNavLabelBtn" onclick="goToToday()" class="px-3 py-1 rounded-xl text-xs font-bold text-slate-800 hover:bg-white transition-colors min-w-[92px] text-center" title="Tocá para volver a hoy">
+                    Hoy
+                </button>
+                <button type="button" id="nextDateBtn" onclick="navigateDate(1)" class="p-1.5 rounded-xl text-slate-600 hover:bg-white hover:text-slate-900 transition-colors disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed" title="Día siguiente">
+                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Botones de acción en escritorio -->
+            <div class="hidden sm:flex items-center gap-2">
+                <button onclick="openAccountModal()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors flex items-center gap-2 text-sm font-medium relative" title="Mi cuenta y sincronización">
+                    <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span id="headerUserAvatar" class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center overflow-hidden">U</span>
+                    <span id="headerUserLabel" class="max-w-[100px] truncate text-xs font-semibold">Cuenta</span>
+                </button>
+                <button onclick="openSettingsModal()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors flex items-center gap-1.5 text-sm font-medium" title="Configurar meta diaria">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                    <span>Meta</span>
+                </button>
+                <button onclick="openNewDayModal()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 transition-colors" title="Reiniciar día seleccionado">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-2xl mx-auto px-4 pt-5 space-y-5">
+
+        <!-- Dashboard: Resumen Diario -->
+        <section class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/70">
+            <div class="flex items-end justify-between gap-4 mb-4">
+                <div>
+                    <p id="consumedDateTitle" class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Consumidas hoy</p>
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="totalCalories" class="text-4xl font-extrabold text-slate-900 tracking-tight">0</span>
+                        <span class="text-base font-medium text-slate-400">/ <span id="targetCaloriesLabel">1800</span> kcal</span>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <p id="remainingLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Restantes</p>
+                    <span id="remainingCalories" class="text-xl font-bold text-brand-600">1800 kcal</span>
+                </div>
+            </div>
+
+            <!-- Barra de progreso -->
+            <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden mb-5">
+                <div id="calorieProgressBar" class="h-full bg-brand-500 rounded-full transition-all duration-500 ease-out" style="width: 0%;"></div>
+            </div>
+
+            <!-- Semáforo de Equilibrio -->
+            <div id="balanceCard" class="rounded-2xl p-4 bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors duration-300">
+                <!-- Indicador visual tipo semáforo -->
+                <div class="flex items-center gap-2 shrink-0 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs w-fit">
+                    <span id="lightRed" class="w-4 h-4 rounded-full bg-rose-200 transition-all duration-300"></span>
+                    <span id="lightYellow" class="w-4 h-4 rounded-full bg-amber-200 transition-all duration-300"></span>
+                    <span id="lightGreen" class="w-4 h-4 rounded-full bg-emerald-200 transition-all duration-300"></span>
+                    <span id="balanceStatusBadge" class="ml-1.5 text-xs font-bold text-slate-500">Sin datos</span>
+                </div>
+                <!-- Tip del día -->
+                <div class="flex-1 min-w-0">
+                    <p id="balanceTipTitle" class="text-sm font-semibold text-slate-800">Empezá registrando tu primera comida</p>
+                    <p id="balanceTipText" class="text-xs text-slate-500 mt-0.5 leading-relaxed">Subí una foto o escribí lo que comiste y te daré una guía rápida para mantener un buen equilibrio.</p>
+                </div>
+            </div>
+
+            <!-- Barras mini de calidad nutricional (Equilibrio) -->
+            <div id="balancePillars" class="grid grid-cols-3 gap-2.5 mt-4 hidden">
+                <div class="bg-slate-50 rounded-xl p-2.5 text-center border border-slate-100">
+                    <div class="text-[11px] font-semibold text-slate-500 mb-1">Proteína</div>
+                    <div class="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="pillarProtein" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-2.5 text-center border border-slate-100">
+                    <div class="text-[11px] font-semibold text-slate-500 mb-1">Vegetales / Fibra</div>
+                    <div class="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="pillarVeggies" class="h-full bg-brand-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-2.5 text-center border border-slate-100">
+                    <div class="text-[11px] font-semibold text-slate-500 mb-1">Moderación</div>
+                    <div class="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div id="pillarModeration" class="h-full bg-teal-500 rounded-full transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sección: Repetir reciente (Favoritos + Recientes sin gastar API) -->
+        <section id="quickRepeatSection" class="hidden space-y-2">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i>
+                    Repetir reciente
+                </h2>
+                <span class="text-[11px] text-slate-400">Tocá para sumar en 1 seg</span>
+            </div>
+            <div id="quickRepeatList" class="flex gap-2 overflow-x-auto no-scrollbar pb-1 px-0.5"></div>
+        </section>
+
+        <!-- Sección: Registrar Comida -->
+        <section class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/70">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-brand-600"></i>
+                    <span id="registerMealHeading">Registrar comida</span>
+                </h2>
+                <!-- Selector de tipo de comida -->
+                <select id="mealTypeSelect" class="text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    <option value="Desayuno">☀️ Desayuno</option>
+                    <option value="Almuerzo" selected>🍽️ Almuerzo</option>
+                    <option value="Merienda">☕ Merienda</option>
+                    <option value="Cena">🌙 Cena</option>
+                    <option value="Snack">🍎 Snack</option>
+                </select>
+            </div>
+
+            <!-- Tabs: Escribir vs Voz vs Foto -->
+            <div class="flex p-1 bg-slate-100 rounded-2xl mb-4 gap-1">
+                <button id="tabTextBtn" onclick="switchInputTab('text')" class="flex-1 py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-white text-slate-800 shadow-xs flex items-center justify-center gap-1.5">
+                    <i data-lucide="type" class="w-4 h-4"></i>
+                    Escribir
+                </button>
+                <button id="tabVoiceBtn" onclick="switchInputTab('voice')" class="flex-1 py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5">
+                    <i data-lucide="mic" class="w-4 h-4"></i>
+                    Voz
+                </button>
+                <button id="tabPhotoBtn" onclick="switchInputTab('photo')" class="flex-1 py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    Foto
+                </button>
+            </div>
+
+            <!-- Panel: Texto -->
+            <div id="textInputPanel" class="space-y-3">
+                <textarea id="mealTextInput" rows="3" placeholder="Ej.: 2 tostadas de pan integral con palta y un huevo revuelto..." class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition-all resize-none"></textarea>
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="fillExample('Milanesa de pollo al horno con ensalada de tomate y lechuga')" class="text-[11px] font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 px-2.5 py-1.5 rounded-lg transition-colors">
+                        + Milanesa con ensalada
+                    </button>
+                    <button type="button" onclick="fillExample('2 tostadas de pan integral con palta y 1 huevo revuelto')" class="text-[11px] font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 px-2.5 py-1.5 rounded-lg transition-colors">
+                        + Tostadas con palta y huevo
+                    </button>
+                    <button type="button" onclick="fillExample('Yogur griego natural con frutas y un puñado de nueces')" class="text-[11px] font-medium bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 px-2.5 py-1.5 rounded-lg transition-colors">
+                        + Yogur con frutas
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel: Voz -->
+            <div id="voiceInputPanel" class="hidden space-y-3">
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center space-y-3">
+                    <button type="button" id="voiceRecordBtn" onclick="toggleVoiceRecording()" class="w-16 h-16 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-600/20 flex items-center justify-center mx-auto transition-all active:scale-95">
+                        <i id="voiceRecordIcon" data-lucide="mic" class="w-7 h-7"></i>
+                    </button>
+                    <div>
+                        <p id="voiceStatusTitle" class="text-sm font-bold text-slate-800">Tocá el micrófono para dictar</p>
+                        <p id="voiceStatusSubtitle" class="text-xs text-slate-500 mt-0.5">Ej.: "Comí un plato de fideos con salsa bolognesa y queso rallado"</p>
+                    </div>
+                </div>
+
+                <!-- Transcripción editable -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <label for="voiceTranscriptInput" class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Transcripción detectada</label>
+                        <button type="button" onclick="clearVoiceTranscript()" class="text-[11px] font-semibold text-slate-400 hover:text-slate-600">Limpiar</button>
+                    </div>
+                    <textarea id="voiceTranscriptInput" rows="2" placeholder="Acá aparecerá lo que digas (también podés corregirlo)..." class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none"></textarea>
+                </div>
+
+                <!-- Fallback si no hay soporte -->
+                <div id="voiceFallbackNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-800 flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <div class="flex-1">
+                        Tu navegador no soporta dictado por voz directo. Podés escribir en el cuadro de arriba o probar con un ejemplo:
+                        <button type="button" onclick="fillVoiceExample()" class="underline font-semibold ml-1">Cargar ejemplo</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel: Foto -->
+            <div id="photoInputPanel" class="hidden space-y-3">
+                <!-- Input exclusivo para cámara trasera (móvil) -->
+                <input type="file" id="mealCameraInput" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoSelected(event)">
+                <!-- Input sin capture para elegir desde Galería o Archivos -->
+                <input type="file" id="mealPhotoInput" accept="image/*" class="hidden" onchange="handlePhotoSelected(event)">
+
+                <div id="photoDropZone" onclick="document.getElementById('mealPhotoInput').click()" class="border-2 border-dashed border-slate-300 hover:border-brand-500 rounded-2xl p-5 sm:p-6 text-center cursor-pointer bg-slate-50 hover:bg-brand-50/40 transition-all">
+                    <div class="w-12 h-12 rounded-2xl bg-brand-100 text-brand-600 flex items-center justify-center mx-auto mb-2.5">
+                        <i data-lucide="camera" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-700">Elegí cómo cargar la foto de tu comida</p>
+                    <p class="text-xs text-slate-400 mt-1 mb-4">La IA detectará el plato, las porciones y las calorías</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-sm mx-auto">
+                        <button type="button" onclick="event.stopPropagation(); document.getElementById('mealCameraInput').click()" class="py-2.5 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs font-semibold transition-all flex items-center justify-center gap-1.5 shadow-sm">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                            <span>Sacar foto</span>
+                        </button>
+                        <button type="button" onclick="event.stopPropagation(); document.getElementById('mealPhotoInput').click()" class="py-2.5 px-3.5 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.98] text-slate-700 border border-slate-200 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 shadow-xs">
+                            <i data-lucide="image-plus" class="w-4 h-4 text-brand-600"></i>
+                            <span>Subir desde archivos</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Preview de foto seleccionada -->
+                <div id="photoPreviewContainer" class="hidden relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900">
+                    <img id="photoPreviewImg" src="" alt="Vista previa de la comida" class="w-full max-h-60 object-cover">
+                    <button type="button" onclick="clearSelectedPhoto()" class="absolute top-2.5 right-2.5 p-2 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white backdrop-blur-sm transition-colors" title="Quitar foto">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Nota opcional para foto -->
+                <input type="text" id="photoNoteInput" placeholder="Opcional: aclará algo (ej. 'sin aderezo', 'compartí la mitad')" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+            </div>
+
+            <!-- Botón de acción principal -->
+            <button id="analyzeBtn" onclick="analyzeMeal()" class="w-full mt-4 py-3.5 px-4 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm shadow-brand-600/20 transition-all flex items-center justify-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Calcular calorías y equilibrio</span>
+            </button>
+
+            <!-- Caja de error/estado -->
+            <div id="statusToast" class="hidden mt-3 rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-center gap-2"></div>
+        </section>
+
+        <!-- Sección: Estadísticas y Gráficos (Diario, Semanal, Mensual) -->
+        <section class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/70 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5 text-brand-600"></i>
+                    Estadísticas y gráficos
+                </h2>
+                <div class="flex p-1 bg-slate-100 rounded-xl gap-1">
+                    <button id="chartTabDaily" onclick="switchChartPeriod('daily')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-slate-800 shadow-xs">Diario</button>
+                    <button id="chartTabWeekly" onclick="switchChartPeriod('weekly')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800">Semanal</button>
+                    <button id="chartTabMonthly" onclick="switchChartPeriod('monthly')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800">Mensual</button>
+                </div>
+            </div>
+
+            <div class="relative h-56 w-full">
+                <canvas id="caloriesChart"></canvas>
+            </div>
+
+            <div id="chartSummaryRow" class="grid grid-cols-3 gap-2.5 text-center pt-1">
+                <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+                    <p class="text-[11px] font-medium text-slate-400">Promedio</p>
+                    <p id="chartAvgStat" class="text-sm font-bold text-slate-800 mt-0.5">0 kcal</p>
+                </div>
+                <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+                    <p class="text-[11px] font-medium text-slate-400">Máximo</p>
+                    <p id="chartMaxStat" class="text-sm font-bold text-slate-800 mt-0.5">0 kcal</p>
+                </div>
+                <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+                    <p class="text-[11px] font-medium text-slate-400">Meta diaria</p>
+                    <p id="chartTargetStat" class="text-sm font-bold text-brand-600 mt-0.5">1800 kcal</p>
+                </div>
+            </div>
+
+            <div id="demoDataBanner" class="hidden flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2 text-[11px] text-slate-500">
+                <span>Incluye datos de ejemplo para que visualices los gráficos.</span>
+                <button type="button" onclick="clearHistoryDemoData()" class="font-semibold text-rose-600 hover:underline shrink-0">Limpiar historial</button>
+            </div>
+        </section>
+
+        <!-- Sección: Seguimiento y Tendencia de Peso -->
+        <section class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/70 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="scale" class="w-5 h-5 text-brand-600"></i>
+                    Seguimiento de peso
+                </h2>
+                <span id="weightTrendBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Sin datos</span>
+            </div>
+
+            <!-- Resumen numérico de peso -->
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+                <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                    <p class="text-[11px] font-medium text-slate-400">Inicial</p>
+                    <p id="weightInitialStat" class="text-base font-extrabold text-slate-700 mt-0.5">-- kg</p>
+                </div>
+                <div class="bg-slate-50 rounded-2xl p-3 border border-slate-100">
+                    <p class="text-[11px] font-medium text-slate-400">Actual</p>
+                    <p id="weightCurrentStat" class="text-base font-extrabold text-slate-900 mt-0.5">-- kg</p>
+                </div>
+                <div class="bg-brand-50/70 rounded-2xl p-3 border border-brand-100">
+                    <p class="text-[11px] font-medium text-brand-700">Cambio</p>
+                    <p id="weightDeltaStat" class="text-base font-extrabold text-brand-700 mt-0.5">-- kg</p>
+                </div>
+            </div>
+
+            <!-- Formulario para registrar peso -->
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <input type="number" id="weightKgInput" step="0.1" min="20" max="350" placeholder="Peso en kg (ej. 78.4)" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                <input type="date" id="weightDateInput" class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                <button type="button" onclick="addWeightEntry()" class="py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 shrink-0">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Registrar
+                </button>
+            </div>
+            <div id="weightError" class="hidden text-xs font-medium text-rose-600"></div>
+
+            <!-- Gráfico de línea de peso -->
+            <div class="relative h-48 w-full">
+                <canvas id="weightChart"></canvas>
+            </div>
+
+            <!-- Historial de pesajes -->
+            <div class="space-y-2 pt-1">
+                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-1">Historial reciente</p>
+                <div id="weightHistoryList" class="max-h-44 overflow-y-auto space-y-1.5 pr-1"></div>
+            </div>
+        </section>
+
+        <!-- Lista de Comidas del Día -->
+        <section class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+                <h2 id="mealsListTitle" class="text-base font-bold text-slate-800">Comidas de hoy</h2>
+                <span id="mealsCountBadge" class="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-1 rounded-full">0 registradas</span>
+            </div>
+
+            <div id="mealsListContainer" class="space-y-3">
+                <!-- Estado vacío -->
+                <div id="emptyMealsState" class="bg-white rounded-3xl p-8 text-center border border-slate-200/70">
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="utensils" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-700">Aún no registraste comidas hoy</p>
+                    <p class="text-xs text-slate-400 mt-1">Usá el cuadro de arriba para sumar tu primera comida.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Nota de sostenibilidad -->
+        <footer class="text-center pt-2 pb-4 px-4">
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+                Los valores son estimaciones orientativas para ayudarte a tener conciencia alimentaria de forma sostenible. Recordá que cada cuerpo es distinto; ante objetivos específicos, consultá con un profesional en nutrición.
+            </p>
+        </footer>
+    </main>
+
+    <!-- Modal: Editar Comida -->
+    <div id="editMealModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl border border-slate-100 fade-in max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-800">Editar comida</h3>
+                </div>
+                <button type="button" onclick="closeEditMealModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <input type="hidden" id="editMealIdInput">
+
+                <div>
+                    <label for="editMealNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Nombre del plato</label>
+                    <input type="text" id="editMealNameInput" placeholder="Ej. Ensalada de pollo" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="editMealTypeInput" class="block text-xs font-semibold text-slate-700 mb-1">Tipo de comida</label>
+                        <select id="editMealTypeInput" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="Desayuno">☀️ Desayuno</option>
+                            <option value="Almuerzo">🍽️ Almuerzo</option>
+                            <option value="Merienda">☕ Merienda</option>
+                            <option value="Cena">🌙 Cena</option>
+                            <option value="Snack">🍎 Snack</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="editMealCaloriesInput" class="block text-xs font-semibold text-slate-700 mb-1">Calorías (kcal)</label>
+                        <input type="number" id="editMealCaloriesInput" min="0" max="5000" step="1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Equilibrio (semáforo)</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="editBalanceGreenBtn" onclick="selectEditBalance('verde')" class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-slate-50 border-slate-200 text-slate-600">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            Verde
+                        </button>
+                        <button type="button" id="editBalanceYellowBtn" onclick="selectEditBalance('amarillo')" class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-slate-50 border-slate-200 text-slate-600">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            Amarillo
+                        </button>
+                        <button type="button" id="editBalanceRedBtn" onclick="selectEditBalance('rojo')" class="py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-slate-50 border-slate-200 text-slate-600">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                            Rojo
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="editMealPortionInput" class="block text-xs font-semibold text-slate-700 mb-1">Nota de porción</label>
+                    <input type="text" id="editMealPortionInput" placeholder="Ej. 1 plato mediano" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <!-- Sección de Ingredientes editables -->
+                <div class="pt-3 border-t border-slate-100 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="editIngredientInput" class="block text-xs font-semibold text-slate-700">Ingredientes</label>
+                        <button type="button" id="recalculateMealBtn" onclick="recalculateMealWithAI()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 text-[11px] font-semibold transition-colors">
+                            <i data-lucide="sparkles" class="w-3 h-3"></i>
+                            <span>Recalcular con IA</span>
+                        </button>
+                    </div>
+
+                    <!-- Chips de ingredientes actuales -->
+                    <div id="editIngredientsList" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+
+                    <!-- Agregar ingrediente -->
+                    <div class="flex gap-2">
+                        <input type="text" id="editIngredientInput" onkeydown="handleIngredientInputKeydown(event)" placeholder="Ej. 1 huevo duro, palta..." class="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                        <button type="button" onclick="addEditIngredient()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors flex items-center justify-center shrink-0" title="Agregar ingrediente">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-slate-400">Tocá un ingrediente para editarlo inline o la × para quitarlo.</p>
+                </div>
+            </div>
+
+            <div id="editMealNotice" class="hidden mt-3 rounded-xl px-3 py-2 text-xs font-medium bg-emerald-50 text-emerald-700"></div>
+            <div id="editMealError" class="hidden mt-3 text-xs font-medium text-rose-600"></div>
+            <div class="flex gap-2.5 mt-6">
+                <button type="button" onclick="closeEditMealModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors">Cancelar</button>
+                <button type="button" onclick="saveEditedMeal()" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-colors">Guardar cambios</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Configurar Meta Diaria -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-slate-100 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-800">Configuración</h3>
+                <button type="button" onclick="closeSettingsModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                Elegí un objetivo calórico sostenible para tu día. Para cuidar tu salud y energía, mantenemos un mínimo seguro de <strong>1200 kcal</strong>.
+            </p>
+            <div class="space-y-3">
+                <label class="block text-xs font-semibold text-slate-700">Calorías objetivo (kcal)</label>
+                <input type="number" id="targetCaloriesInput" min="1200" max="4500" step="50" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button type="button" onclick="setQuickTarget(1500)" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600">1500</button>
+                    <button type="button" onclick="setQuickTarget(1800)" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600">1800</button>
+                    <button type="button" onclick="setQuickTarget(2000)" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600">2000</button>
+                    <button type="button" onclick="setQuickTarget(2200)" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600">2200</button>
+                </div>
+            </div>
+
+            <!-- Campo de Gemini API Key -->
+            <div class="mt-5 pt-4 border-t border-slate-200/80 space-y-2">
+                <label for="geminiApiKeyInput" class="block text-xs font-semibold text-slate-700">
+                    Clave API de Gemini (necesaria en tu celular/hosting)
+                </label>
+                <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <p class="text-[11px] text-slate-400 leading-snug">
+                    Conseguila gratis en <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-brand-600 font-semibold underline">Google AI Studio</a>. Se guarda en tu dispositivo y en tu cuenta.
+                </p>
+            </div>
+
+            <div id="settingsError" class="hidden mt-3 text-xs font-medium text-rose-600"></div>
+            <div class="flex gap-2.5 mt-6">
+                <button type="button" onclick="closeSettingsModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors">Cancelar</button>
+                <button type="button" onclick="saveSettings()" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-colors">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Confirmar Nuevo Día -->
+    <div id="newDayModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-xl border border-slate-100 fade-in">
+            <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-3">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800 mb-1.5">¿Reiniciar este día?</h3>
+            <p id="newDayModalDesc" class="text-xs text-slate-500 leading-relaxed mb-5">
+                Se borrarán las comidas registradas hoy para arrancar de cero. Tu meta diaria se mantendrá igual.
+            </p>
+            <div class="flex gap-2.5">
+                <button type="button" onclick="closeNewDayModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition-colors">Cancelar</button>
+                <button type="button" onclick="confirmNewDay()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors">Sí, reiniciar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Mi Cuenta y Sincronización en la Nube (Firebase) -->
+    <div id="accountModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-xl border border-slate-100 fade-in max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div id="accountModalAvatar" class="w-11 h-11 rounded-2xl bg-brand-600 text-white font-bold text-lg flex items-center justify-center overflow-hidden shrink-0">
+                        U
+                    </div>
+                    <div class="min-w-0">
+                        <h3 id="accountModalName" class="text-base font-bold text-slate-800 truncate leading-tight">Modo local</h3>
+                        <p id="accountModalEmail" class="text-xs text-slate-500 truncate">Sin sesión iniciada</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAccountModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 mb-4 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="accountSyncDot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                    <div class="min-w-0">
+                        <p id="accountSyncStatusText" class="text-xs font-bold text-slate-700">Modo local (solo este dispositivo)</p>
+                        <p id="accountLastSyncText" class="text-[11px] text-slate-400">Última sincronización: nunca</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="accountFeedback" class="hidden rounded-xl px-3 py-2 text-xs font-medium mb-3"></div>
+
+            <div class="space-y-2">
+                <button type="button" id="manualSyncBtn" onclick="manualCloudSync()" class="w-full py-2.5 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    <span>Sincronizar ahora</span>
+                </button>
+
+                <button type="button" id="accountSignInBtn" onclick="showAuthOverlayFromAccount()" class="hidden w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                    <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                    <span>Iniciar sesión / Crear cuenta</span>
+                </button>
+
+                <button type="button" id="accountLogoutBtn" onclick="signOutUser()" class="hidden w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    <span>Cerrar sesión</span>
+                </button>
+            </div>
+
+            <!-- Respaldo manual JSON -->
+            <div class="mt-5 pt-4 border-t border-slate-200/80">
+                <p class="text-xs font-semibold text-slate-700 mb-2">Respaldo manual (JSON)</p>
+                <div class="flex gap-2">
+                    <button type="button" onclick="exportBackupJSON()" class="flex-1 py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        Exportar JSON
+                    </button>
+                    <button type="button" onclick="document.getElementById('importJsonInput').click()" class="flex-1 py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        Importar JSON
+                    </button>
+                    <input type="file" id="importJsonInput" accept="application/json,.json" class="hidden" onchange="importBackupJSON(event)">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pantalla completa: Iniciar sesión / Crear cuenta (Firebase Auth) -->
+    <div id="authOverlay" class="hidden fixed inset-0 z-[60] bg-[#f8faf9] flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-xl border border-slate-200/80 fade-in my-auto">
+            <div class="text-center mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-brand-500 to-emerald-600 flex items-center justify-center text-white shadow-md mx-auto mb-3">
+                    <i data-lucide="leaf" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-xl font-extrabold text-slate-800 tracking-tight">Mi Diario Calórico</h2>
+                <p class="text-xs text-slate-500 mt-1">Iniciá sesión para sincronizar tus comidas, favoritos y pesajes en todos tus dispositivos.</p>
+            </div>
+
+            <!-- Aviso si firebaseConfig sigue con placeholders -->
+            <div id="firebaseSetupNotice" class="hidden mb-4 rounded-2xl bg-amber-50 border border-amber-200/80 p-3.5 text-xs text-amber-800 space-y-1">
+                <p class="font-bold flex items-center gap-1.5">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                    Falta pegar tu firebaseConfig
+                </p>
+                <p class="leading-relaxed">Buscá <code class="bg-amber-100 px-1 rounded">const firebaseConfig</code> en el archivo HTML y reemplazá los valores de ejemplo por los de tu proyecto en Firebase Console.</p>
+            </div>
+
+            <!-- Tabs: Iniciar sesión vs Crear cuenta -->
+            <div class="flex p-1 bg-slate-100 rounded-2xl mb-4 gap-1">
+                <button type="button" id="authTabLogin" onclick="switchAuthTab('login')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all bg-white text-slate-800 shadow-xs">
+                    Iniciar sesión
+                </button>
+                <button type="button" id="authTabRegister" onclick="switchAuthTab('register')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all text-slate-500 hover:text-slate-800">
+                    Crear cuenta
+                </button>
+            </div>
+
+            <form id="authForm" onsubmit="handleEmailAuthSubmit(event)" class="space-y-3">
+                <div>
+                    <label for="authEmailInput" class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+                    <input type="email" id="authEmailInput" required placeholder="tu@correo.com" autocomplete="email" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="authPasswordInput" class="block text-xs font-semibold text-slate-700">Contraseña</label>
+                        <button type="button" id="forgotPasswordBtn" onclick="handlePasswordReset()" class="text-[11px] font-semibold text-brand-600 hover:underline">¿Olvidaste tu contraseña?</button>
+                    </div>
+                    <input type="password" id="authPasswordInput" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="current-password" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                </div>
+
+                <div id="authErrorBox" class="hidden rounded-xl bg-rose-50 border border-rose-200/80 px-3 py-2 text-xs font-medium text-rose-700"></div>
+                <div id="authSuccessBox" class="hidden rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-2 text-xs font-medium text-emerald-700"></div>
+
+                <button type="submit" id="authSubmitBtn" class="w-full py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2">
+                    <span>Iniciar sesión</span>
+                </button>
+            </form>
+
+            <div class="relative my-4">
+                <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
+                <div class="relative flex justify-center text-[11px] uppercase tracking-wider"><span class="bg-white px-2.5 text-slate-400 font-semibold">o también</span></div>
+            </div>
+
+            <button type="button" id="googleSignInBtn" onclick="handleGoogleSignIn()" class="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-sm font-semibold shadow-xs transition-all flex items-center justify-center gap-2.5 active:scale-[0.99]">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                </svg>
+                <span>Continuar con Google</span>
+            </button>
+
+            <div class="mt-4 text-center">
+                <button type="button" onclick="continueInLocalMode()" class="text-xs font-medium text-slate-400 hover:text-slate-700 underline underline-offset-2 transition-colors">
+                    Usar en modo local sin cuenta
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // Estado Global & Constantes
+        // ============================================================
+        const STORAGE_KEY_MEALS_LEGACY = 'mi_diario_calorico_meals_v1';
+        const STORAGE_KEY_MEALS_BY_DATE = 'mi_diario_calorico_meals_by_date_v1';
+        const STORAGE_KEY_FAVORITES = 'mi_diario_calorico_favorites_v1';
+        const STORAGE_KEY_TARGET = 'mi_diario_calorico_target_v1';
+        const STORAGE_KEY_HISTORY = 'mi_diario_calorico_history_v1';
+        const STORAGE_KEY_WEIGHTS = 'mi_diario_calorico_weights_v1';
+        const STORAGE_KEY_DEMO_FLAG = 'mi_diario_calorico_demo_v1';
+        const STORAGE_KEY_GEMINI_API_KEY = 'mi_diario_calorico_gemini_api_key';
+        const STORAGE_KEY_LAST_SYNC = 'mi_diario_calorico_last_sync';
+        const DEFAULT_TARGET = 1800;
+
+        let activeTab = 'text'; // 'text' | 'voice' | 'photo'
+        let activeChartPeriod = 'daily'; // 'daily' | 'weekly' | 'monthly'
+        let selectedDate = ''; // 'YYYY-MM-DD'
+        let selectedPhotoBase64 = null;
+        let selectedPhotoMime = 'image/jpeg';
+        let selectedPhotoThumb = null;
+        let mealsByDate = {}; // { 'YYYY-MM-DD': [meal, ...] }
+        let favorites = []; // [{ key, name, type, calories, balance, proteinScore, veggiesScore, moderationScore, portionNote, shortTip, ingredients }]
+        let calorieHistory = {}; // { 'YYYY-MM-DD': number }
+        let weightEntries = []; // [{ id, date: 'YYYY-MM-DD', kg: number }]
+        let usingDemoData = false;
+        let dailyTarget = DEFAULT_TARGET;
+        let isAnalyzing = false;
+        let editingBalanceValue = 'amarillo';
+        let editingIngredients = [];
+        let editingIngredientIndex = -1;
+        let editingAiScores = null; // { proteinScore, veggiesScore, moderationScore, shortTip }
+        let isRecalculatingEdit = false;
+        let currentUser = null; // Firebase User o null (modo local)
+        let authMode = 'login'; // 'login' | 'register'
+        let isLocalGuestMode = false;
+        let cloudSyncState = 'local'; // 'local' | 'syncing' | 'synced' | 'error'
+        let lastCloudSync = '';
+        let geminiApiKey = '';
+        let isRecording = false;
+        let speechSupported = false;
+        let recognition = null;
+        let caloriesChartInstance = null;
+        let weightChartInstance = null;
+
+        // ============================================================
+        // Utilidades de Claves por Usuario en localStorage
+        // ============================================================
+        function getUserKey(baseKey) {
+            if (currentUser && currentUser.uid) {
+                return `mi_diario_calorico_u_${currentUser.uid}_${baseKey}`;
+            }
+            return baseKey;
+        }
+
+        function getTodayISO() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function getDateOffsetISO(daysAgo) {
+            const d = new Date();
+            d.setDate(d.getDate() - daysAgo);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function shiftISO(iso, deltaDays) {
+            const [y, m, d] = iso.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            dt.setDate(dt.getDate() + deltaDays);
+            return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatShortDate(iso) {
+            if (!iso) return '';
+            const parts = String(iso).split('-');
+            if (parts.length !== 3) return iso;
+            return `${parts[2]}/${parts[1]}`;
+        }
+
+        function formatDayMonthText(iso) {
+            if (!iso) return '';
+            const [y, m, d] = iso.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            return dt.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
+        }
+
+        function formatFullDateText(iso) {
+            if (!iso) return '';
+            const [y, m, d] = iso.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            return dt.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+        }
+
+        function getRelativeDateLabel(iso) {
+            const today = getTodayISO();
+            if (iso === today) return 'Hoy';
+            if (iso === shiftISO(today, -1)) return 'Ayer';
+            return formatDayMonthText(iso);
+        }
+
+        function getMealKey(meal) {
+            return String(meal.name || '').trim().toLowerCase();
+        }
+
+        function generateMealId() {
+            return `m_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        function getCurrentDayMeals() {
+            if (!Array.isArray(mealsByDate[selectedDate])) {
+                mealsByDate[selectedDate] = [];
+            }
+            return mealsByDate[selectedDate];
+        }
+
+        function setCurrentDayMeals(arr) {
+            mealsByDate[selectedDate] = arr;
+        }
+
+        function updateDateHeaderUI() {
+            const today = getTodayISO();
+            const isToday = selectedDate === today;
+            const relLabel = getRelativeDateLabel(selectedDate);
+            const shortText = formatDayMonthText(selectedDate);
+
+            const currentLabelEl = document.getElementById('currentDateLabel');
+            if (currentLabelEl) currentLabelEl.textContent = formatFullDateText(selectedDate);
+
+            const navBtn = document.getElementById('dateNavLabelBtn');
+            if (navBtn) navBtn.textContent = relLabel;
+
+            const nextBtn = document.getElementById('nextDateBtn');
+            if (nextBtn) nextBtn.disabled = isToday;
+
+            const consumedTitle = document.getElementById('consumedDateTitle');
+            if (consumedTitle) {
+                consumedTitle.textContent = isToday ? 'Consumidas hoy' : (relLabel === 'Ayer' ? 'Consumidas ayer' : `Consumidas el ${shortText}`);
+            }
+
+            const mealsTitle = document.getElementById('mealsListTitle');
+            if (mealsTitle) {
+                mealsTitle.textContent = isToday ? 'Comidas de hoy' : (relLabel === 'Ayer' ? 'Comidas de ayer' : `Comidas del ${shortText}`);
+            }
+
+            const registerHeading = document.getElementById('registerMealHeading');
+            if (registerHeading) {
+                registerHeading.textContent = isToday ? 'Registrar comida' : `Registrar para el ${shortText}`;
+            }
+
+            const newDayDesc = document.getElementById('newDayModalDesc');
+            if (newDayDesc) {
+                newDayDesc.textContent = isToday
+                    ? 'Se borrarán las comidas registradas hoy para arrancar de cero. Tu meta diaria se mantendrá igual.'
+                    : `Se borrarán las comidas registradas el ${shortText} para arrancar de cero. Tu meta diaria se mantendrá igual.`;
+            }
+        }
+
+        function navigateDate(deltaDays) {
+            const candidate = shiftISO(selectedDate, deltaDays);
+            if (candidate > getTodayISO()) return;
+            selectedDate = candidate;
+            renderAll();
+        }
+
+        function goToToday() {
+            selectedDate = getTodayISO();
+            renderAll();
+        }
+
+        function autoSelectMealTypeByHour() {
+            const h = new Date().getHours();
+            const select = document.getElementById('mealTypeSelect');
+            if (!select) return;
+            if (h >= 5 && h < 11) select.value = 'Desayuno';
+            else if (h >= 11 && h < 15) select.value = 'Almuerzo';
+            else if (h >= 15 && h < 19) select.value = 'Merienda';
+            else select.value = 'Cena';
+        }
+
+        // ============================================================
+        // Inicialización & Almacenamiento Local
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            selectedDate = getTodayISO();
+            lucide.createIcons();
+            autoSelectMealTypeByHour();
+            document.getElementById('weightDateInput').value = getTodayISO();
+            initSpeechRecognition();
+            loadFromStorage();
+            updateCloudAccountUI();
+            renderAll();
+        });
+
+        function loadFromStorage() {
+            try {
+                const savedTarget = localStorage.getItem(getUserKey(STORAGE_KEY_TARGET));
+                dailyTarget = DEFAULT_TARGET;
+                if (savedTarget) {
+                    const parsed = parseInt(savedTarget, 10);
+                    if (!isNaN(parsed) && parsed >= 1200) dailyTarget = parsed;
+                }
+
+                mealsByDate = {};
+                const savedMealsByDate = localStorage.getItem(getUserKey(STORAGE_KEY_MEALS_BY_DATE));
+                if (savedMealsByDate) {
+                    mealsByDate = JSON.parse(savedMealsByDate) || {};
+                } else if (!currentUser) {
+                    // Migración automática desde el almacenamiento anterior (solo en modo local)
+                    const legacyMeals = localStorage.getItem(STORAGE_KEY_MEALS_LEGACY);
+                    if (legacyMeals) {
+                        const parsedLegacy = JSON.parse(legacyMeals) || [];
+                        const today = getTodayISO();
+                        mealsByDate[today] = parsedLegacy.map(m => ({
+                            ...m,
+                            id: m.id || generateMealId()
+                        }));
+                    }
+                }
+
+                const savedFavorites = localStorage.getItem(getUserKey(STORAGE_KEY_FAVORITES));
+                favorites = savedFavorites ? (JSON.parse(savedFavorites) || []) : [];
+
+                const savedHistory = localStorage.getItem(getUserKey(STORAGE_KEY_HISTORY));
+                calorieHistory = savedHistory ? (JSON.parse(savedHistory) || {}) : {};
+
+                const savedWeights = localStorage.getItem(getUserKey(STORAGE_KEY_WEIGHTS));
+                weightEntries = savedWeights ? (JSON.parse(savedWeights) || []) : [];
+
+                usingDemoData = localStorage.getItem(getUserKey(STORAGE_KEY_DEMO_FLAG)) === 'true';
+                geminiApiKey = localStorage.getItem(getUserKey(STORAGE_KEY_GEMINI_API_KEY)) || '';
+                lastCloudSync = localStorage.getItem(getUserKey(STORAGE_KEY_LAST_SYNC)) || '';
+
+                // Precargar datos de ejemplo sutiles solo en modo local si no hay historial previo
+                const hasAnyMeals = Object.values(mealsByDate).some(arr => Array.isArray(arr) && arr.length > 0);
+                if (!currentUser && !savedHistory && !savedWeights && !hasAnyMeals) {
+                    seedDemoData();
+                }
+            } catch (e) {
+                console.error('Error al cargar datos:', e);
+                mealsByDate = {};
+            }
+        }
+
+        function seedDemoData() {
+            calorieHistory = {};
+            const sampleOffsets = [
+                1720, 1890, 1650, 1780, 1920, 1690, 1740,
+                1810, 1750, 1630, 1860, 1940, 1710, 1680,
+                1790, 1830, 1700, 1660, 1880, 1760, 1730,
+                1820, 1745, 1695, 1850, 1775, 1720, 1680, 1760
+            ];
+            for (let i = 1; i <= 29; i++) {
+                calorieHistory[getDateOffsetISO(i)] = sampleOffsets[i - 1] || 1750;
+            }
+            weightEntries = [
+                { id: 'w1', date: getDateOffsetISO(28), kg: 80.2 },
+                { id: 'w2', date: getDateOffsetISO(21), kg: 79.8 },
+                { id: 'w3', date: getDateOffsetISO(14), kg: 79.3 },
+                { id: 'w4', date: getDateOffsetISO(7), kg: 78.9 },
+                { id: 'w5', date: getDateOffsetISO(1), kg: 78.6 }
+            ];
+            usingDemoData = true;
+            saveToStorage();
+        }
+
+        function clearHistoryDemoData() {
+            calorieHistory = {};
+            weightEntries = [];
+            usingDemoData = false;
+            saveToStorage();
+            renderAll();
+            showStatusToast('Historial limpiado. ¡Ya podés cargar tus propios datos!', 'info');
+            setTimeout(hideStatusToast, 3000);
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(getUserKey(STORAGE_KEY_TARGET), String(dailyTarget));
+                localStorage.setItem(getUserKey(STORAGE_KEY_MEALS_BY_DATE), JSON.stringify(mealsByDate));
+                localStorage.setItem(getUserKey(STORAGE_KEY_FAVORITES), JSON.stringify(favorites));
+                localStorage.setItem(getUserKey(STORAGE_KEY_HISTORY), JSON.stringify(calorieHistory));
+                localStorage.setItem(getUserKey(STORAGE_KEY_WEIGHTS), JSON.stringify(weightEntries));
+                localStorage.setItem(getUserKey(STORAGE_KEY_DEMO_FLAG), usingDemoData ? 'true' : 'false');
+            } catch (e) {
+                console.warn('No se pudo guardar con imágenes, guardando versión liviana.');
+                const lightMap = {};
+                Object.keys(mealsByDate).forEach(dateKey => {
+                    lightMap[dateKey] = (mealsByDate[dateKey] || []).map(m => ({ ...m, thumbnail: null }));
+                });
+                try {
+                    localStorage.setItem(getUserKey(STORAGE_KEY_MEALS_BY_DATE), JSON.stringify(lightMap));
+                } catch (err) {
+                    console.error('Error guardando datos:', err);
+                }
+            }
+        }
+
+        // ============================================================
+        // Favoritos & Fila Rápida "Repetir reciente"
+        // ============================================================
+        function isMealFavorite(meal) {
+            const key = getMealKey(meal);
+            return favorites.some(f => f.key === key);
+        }
+
+        function toggleFavoriteMeal(id) {
+            const meals = getCurrentDayMeals();
+            const meal = meals.find(m => m.id === id);
+            if (!meal) return;
+
+            const key = getMealKey(meal);
+            const idx = favorites.findIndex(f => f.key === key);
+            if (idx >= 0) {
+                favorites.splice(idx, 1);
+                meal.favorito = false;
+                showStatusToast(`Quitada de favoritos: ${meal.name}`, 'info');
+            } else {
+                favorites.unshift({
+                    key,
+                    name: meal.name,
+                    type: meal.type,
+                    calories: Number(meal.calories) || 0,
+                    balance: ['verde', 'amarillo', 'rojo'].includes(meal.balance) ? meal.balance : 'amarillo',
+                    proteinScore: clampScore(meal.proteinScore),
+                    veggiesScore: clampScore(meal.veggiesScore),
+                    moderationScore: clampScore(meal.moderationScore),
+                    portionNote: meal.portionNote || 'Porción estándar',
+                    shortTip: meal.shortTip || '',
+                    ingredients: Array.isArray(meal.ingredients) ? [...meal.ingredients] : []
+                });
+                meal.favorito = true;
+                showStatusToast(`¡Guardada en favoritos! ${meal.name}`, 'success');
+            }
+
+            saveToStorage();
+            saveConfigToCloud();
+            renderQuickRepeatBar();
+            renderMealsList();
+            setTimeout(hideStatusToast, 2200);
+        }
+
+        function getQuickRepeatItems() {
+            const items = [];
+            const seenKeys = new Set();
+
+            // 1. Primero favoritos
+            favorites.forEach(fav => {
+                const key = fav.key || getMealKey(fav);
+                if (!key || seenKeys.has(key)) return;
+                seenKeys.add(key);
+                items.push({ ...fav, key, ingredients: Array.isArray(fav.ingredients) ? fav.ingredients : [], isFav: true });
+            });
+
+            // 2. Luego comidas recientes únicas de todas las fechas (más nuevas primero)
+            const datesDesc = Object.keys(mealsByDate).sort((a, b) => b.localeCompare(a));
+            datesDesc.forEach(d => {
+                const list = mealsByDate[d] || [];
+                list.forEach(m => {
+                    const key = getMealKey(m);
+                    if (!key || seenKeys.has(key)) return;
+                    seenKeys.add(key);
+                    items.push({
+                        key,
+                        name: m.name,
+                        type: m.type,
+                        calories: Number(m.calories) || 0,
+                        balance: m.balance || 'amarillo',
+                        proteinScore: clampScore(m.proteinScore),
+                        veggiesScore: clampScore(m.veggiesScore),
+                        moderationScore: clampScore(m.moderationScore),
+                        portionNote: m.portionNote || 'Porción estándar',
+                        shortTip: m.shortTip || '',
+                        ingredients: Array.isArray(m.ingredients) ? m.ingredients : [],
+                        isFav: false
+                    });
+                });
+            });
+
+            return items.slice(0, 14);
+        }
+
+        function renderQuickRepeatBar() {
+            const section = document.getElementById('quickRepeatSection');
+            const listEl = document.getElementById('quickRepeatList');
+            const items = getQuickRepeatItems();
+
+            if (!items.length) {
+                section.classList.add('hidden');
+                return;
+            }
+
+            section.classList.remove('hidden');
+            const dotMap = {
+                verde: 'bg-emerald-500',
+                amarillo: 'bg-amber-400',
+                rojo: 'bg-rose-500'
+            };
+
+            // Guardar temporalmente en window para acceso limpio por índice
+            window.__quickRepeatCache = items;
+
+            listEl.innerHTML = items.map((item, idx) => `
+                <button type="button" onclick="repeatQuickMeal(${idx})" class="shrink-0 group flex items-center gap-2 bg-white hover:bg-brand-50 border ${item.isFav ? 'border-amber-200/90' : 'border-slate-200/80'} hover:border-brand-300 rounded-2xl px-3 py-2 text-left shadow-xs transition-all active:scale-95">
+                    ${item.isFav
+                        ? `<svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+                        : `<span class="w-2 h-2 rounded-full ${dotMap[item.balance] || dotMap.amarillo} shrink-0"></span>`
+                    }
+                    <div class="max-w-[140px]">
+                        <p class="text-xs font-bold text-slate-800 truncate group-hover:text-brand-700">${escapeHtml(item.name)}</p>
+                        <p class="text-[10px] font-medium text-slate-400">${item.calories} kcal • ${escapeHtml(item.type)}</p>
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        function repeatQuickMeal(index) {
+            const item = (window.__quickRepeatCache || [])[index];
+            if (!item) return;
+
+            const newMeal = {
+                id: generateMealId(),
+                type: item.type || document.getElementById('mealTypeSelect').value || 'Almuerzo',
+                name: item.name,
+                calories: Math.max(0, Math.round(Number(item.calories) || 0)),
+                balance: ['verde', 'amarillo', 'rojo'].includes(item.balance) ? item.balance : 'amarillo',
+                proteinScore: clampScore(item.proteinScore),
+                veggiesScore: clampScore(item.veggiesScore),
+                moderationScore: clampScore(item.moderationScore),
+                portionNote: item.portionNote || 'Porción estándar',
+                shortTip: item.shortTip || '',
+                ingredients: Array.isArray(item.ingredients) ? [...item.ingredients] : [],
+                thumbnail: null,
+                time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+                favorito: Boolean(item.isFav)
+            };
+
+            const current = getCurrentDayMeals();
+            current.unshift(newMeal);
+            setCurrentDayMeals(current);
+            saveToStorage();
+            renderAll();
+
+            // Sincronizar con Firestore (sin gastar llamadas a la API de Gemini)
+            saveMealToCloud(newMeal, selectedDate);
+
+            showStatusToast(`¡Sumado rápido! ${newMeal.name} (${newMeal.calories} kcal)`, 'success');
+            setTimeout(hideStatusToast, 2800);
+        }
+
+        // ============================================================
+        // UI: Tabs & Reconocimiento de Voz (Web Speech API)
+        // ============================================================
+        function switchInputTab(tab) {
+            activeTab = tab;
+            const inactiveClass = 'flex-1 py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5';
+            const activeClass = 'flex-1 py-2 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-white text-slate-800 shadow-xs flex items-center justify-center gap-1.5';
+
+            document.getElementById('tabTextBtn').className = tab === 'text' ? activeClass : inactiveClass;
+            document.getElementById('tabVoiceBtn').className = tab === 'voice' ? activeClass : inactiveClass;
+            document.getElementById('tabPhotoBtn').className = tab === 'photo' ? activeClass : inactiveClass;
+
+            document.getElementById('textInputPanel').classList.toggle('hidden', tab !== 'text');
+            document.getElementById('voiceInputPanel').classList.toggle('hidden', tab !== 'voice');
+            document.getElementById('photoInputPanel').classList.toggle('hidden', tab !== 'photo');
+
+            if (tab !== 'voice' && isRecording) {
+                stopVoiceRecording();
+            }
+            hideStatusToast();
+        }
+
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                speechSupported = false;
+                document.getElementById('voiceFallbackNotice').classList.remove('hidden');
+                return;
+            }
+            speechSupported = true;
+            recognition = new SpeechRecognition();
+            recognition.lang = 'es-AR';
+            recognition.continuous = true;
+            recognition.interimResults = true;
+
+            let finalTranscript = '';
+
+            recognition.onstart = () => {
+                isRecording = true;
+                finalTranscript = document.getElementById('voiceTranscriptInput').value.trim();
+                if (finalTranscript) finalTranscript += ' ';
+                updateVoiceUI(true);
+            };
+
+            recognition.onresult = (event) => {
+                let interim = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        finalTranscript += transcript + ' ';
+                    } else {
+                        interim += transcript;
+                    }
+                }
+                document.getElementById('voiceTranscriptInput').value = (finalTranscript + interim).trim();
+            };
+
+            recognition.onerror = (event) => {
+                console.warn('SpeechRecognition error:', event.error);
+                if (event.error === 'not-allowed') {
+                    showStatusToast('Permiso de micrófono denegado. Habilitalo en tu navegador o escribí la comida.', 'error');
+                }
+                stopVoiceRecording();
+            };
+
+            recognition.onend = () => {
+                isRecording = false;
+                updateVoiceUI(false);
+            };
+        }
+
+        function toggleVoiceRecording() {
+            if (!speechSupported || !recognition) {
+                document.getElementById('voiceFallbackNotice').classList.remove('hidden');
+                return;
+            }
+            if (isRecording) {
+                stopVoiceRecording();
+            } else {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.warn('No se pudo iniciar grabación:', e);
+                }
+            }
+        }
+
+        function stopVoiceRecording() {
+            if (recognition && isRecording) {
+                try { recognition.stop(); } catch (e) {}
+            }
+            isRecording = false;
+            updateVoiceUI(false);
+        }
+
+        function updateVoiceUI(recording) {
+            const btn = document.getElementById('voiceRecordBtn');
+            const title = document.getElementById('voiceStatusTitle');
+            const subtitle = document.getElementById('voiceStatusSubtitle');
+            if (recording) {
+                btn.className = 'w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-md flex items-center justify-center mx-auto transition-all pulse-ring';
+                btn.innerHTML = `<i data-lucide="square" class="w-6 h-6"></i>`;
+                title.textContent = 'Escuchando... tocá para detener';
+                subtitle.textContent = 'Contame qué comiste y las porciones aproximadas.';
+            } else {
+                btn.className = 'w-16 h-16 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-600/20 flex items-center justify-center mx-auto transition-all active:scale-95';
+                btn.innerHTML = `<i data-lucide="mic" class="w-7 h-7"></i>`;
+                title.textContent = 'Tocá el micrófono para dictar';
+                subtitle.textContent = 'Ej.: "Comí un plato de fideos con salsa bolognesa y queso rallado"';
+            }
+            lucide.createIcons();
+        }
+
+        function clearVoiceTranscript() {
+            document.getElementById('voiceTranscriptInput').value = '';
+        }
+
+        function fillVoiceExample() {
+            document.getElementById('voiceTranscriptInput').value = 'Almorcé una ensalada César con pollo grillado y un vaso de limonada sin azúcar';
+        }
+
+        function fillExample(text) {
+            switchInputTab('text');
+            document.getElementById('mealTextInput').value = text;
+            document.getElementById('mealTextInput').focus();
+        }
+
+        function handlePhotoSelected(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            selectedPhotoMime = file.type || 'image/jpeg';
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const maxDim = 800;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                    selectedPhotoBase64 = dataUrl.split(',')[1];
+                    selectedPhotoMime = 'image/jpeg';
+
+                    // Miniatura liviana para la lista
+                    const tCanvas = document.createElement('canvas');
+                    const tSize = 140;
+                    tCanvas.width = tSize;
+                    tCanvas.height = tSize;
+                    const tCtx = tCanvas.getContext('2d');
+                    const minSide = Math.min(img.width, img.height);
+                    const sx = (img.width - minSide) / 2;
+                    const sy = (img.height - minSide) / 2;
+                    tCtx.drawImage(img, sx, sy, minSide, minSide, 0, 0, tSize, tSize);
+                    selectedPhotoThumb = tCanvas.toDataURL('image/jpeg', 0.7);
+
+                    document.getElementById('photoPreviewImg').src = dataUrl;
+                    document.getElementById('photoDropZone').classList.add('hidden');
+                    document.getElementById('photoPreviewContainer').classList.remove('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearSelectedPhoto() {
+            selectedPhotoBase64 = null;
+            selectedPhotoThumb = null;
+            const fileInput = document.getElementById('mealPhotoInput');
+            const cameraInput = document.getElementById('mealCameraInput');
+            if (fileInput) fileInput.value = '';
+            if (cameraInput) cameraInput.value = '';
+            document.getElementById('photoPreviewImg').src = '';
+            document.getElementById('photoPreviewContainer').classList.add('hidden');
+            document.getElementById('photoDropZone').classList.remove('hidden');
+        }
+
+        function showStatusToast(message, type = 'info') {
+            const toast = document.getElementById('statusToast');
+            toast.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-700');
+            if (type === 'error') {
+                toast.classList.add('bg-rose-50', 'text-rose-700');
+            } else if (type === 'success') {
+                toast.classList.add('bg-emerald-50', 'text-emerald-700');
+            } else {
+                toast.classList.add('bg-slate-100', 'text-slate-700');
+            }
+            toast.textContent = message;
+        }
+
+        function hideStatusToast() {
+            document.getElementById('statusToast').classList.add('hidden');
+        }
+
+        // ============================================================
+        // Llamada a Gemini API (con backoff exponencial y JSON estructurado)
+        // ============================================================
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                const res = await fetch(url, options);
+                if (res.ok) return res;
+                if (i < maxRetries - 1 && (res.status === 429 || res.status >= 500)) {
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                    continue;
+                }
+                const errText = await res.text();
+                throw new Error(`API error (${res.status}): ${errText}`);
+            }
+        }
+
+        async function analyzeMeal() {
+            if (isAnalyzing) return;
+            hideStatusToast();
+
+            const mealType = document.getElementById('mealTypeSelect').value;
+            const textInput = document.getElementById('mealTextInput').value.trim();
+            const voiceInput = document.getElementById('voiceTranscriptInput').value.trim();
+            const photoNote = document.getElementById('photoNoteInput').value.trim();
+
+            if (activeTab === 'text' && !textInput) {
+                showStatusToast('Escribí qué comiste para poder calcular las calorías.', 'error');
+                return;
+            }
+            if (activeTab === 'voice' && !voiceInput) {
+                showStatusToast('Dictá o escribí tu comida en el cuadro de voz primero.', 'error');
+                return;
+            }
+            if (activeTab === 'photo' && !selectedPhotoBase64) {
+                showStatusToast('Subí o sacá una foto de tu comida primero.', 'error');
+                return;
+            }
+
+            if (isRecording) stopVoiceRecording();
+            setLoadingState(true);
+
+            try {
+                const systemPrompt = `Sos un nutricionista amable y práctico que habla español rioplatense/neutro.
+Analizá la comida ingresada (por texto o imagen) para una persona que busca bajar de peso de forma sostenible.
+Estima las calorías totales de manera realista (si no hay porción exacta, usá una porción estándar).
+Evaluá el equilibrio nutricional de la comida con:
+- balance: "verde" (equilibrada: buena proteína, fibra/vegetales y calorías moderadas), "amarillo" (mejorable: le falta algo de proteína o vegetales, o un poco densa en calorías), o "rojo" (desbalanceada: muy calórica, ultraprocesada o casi sin proteína/fibra).
+- proteinScore: 1 a 10 (aporte de proteína)
+- veggiesScore: 1 a 10 (aporte de vegetales, frutas o fibra)
+- moderationScore: 1 a 10 (densidad calórica adecuada y bajo nivel de ultraprocesados)
+- portionNote: breve descripción de la porción estimada
+- ingredients: lista corta y clara de los ingredientes detectados o mencionados con su cantidad aproximada (ej: ["2 tostadas integrales", "1/2 palta", "1 huevo revuelto"])
+- shortTip: un consejo corto, práctico y alentador para la próxima comida.`;
+
+                const userParts = [];
+                if (activeTab === 'photo') {
+                    userParts.push({
+                        text: `Analizá esta foto de mi ${mealType.toLowerCase()}.${photoNote ? ` Nota del usuario: "${photoNote}".` : ''}`
+                    });
+                    userParts.push({
+                        inlineData: {
+                            mimeType: selectedPhotoMime,
+                            data: selectedPhotoBase64
+                        }
+                    });
+                } else {
+                    const spokenOrWritten = activeTab === 'voice' ? voiceInput : textInput;
+                    userParts.push({
+                        text: `Analizá mi ${mealType.toLowerCase()}: "${spokenOrWritten}".`
+                    });
+                }
+
+                const payload = {
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    contents: [{ role: 'user', parts: userParts }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                name: { type: 'STRING', description: 'Nombre corto y claro del plato o comida' },
+                                calories: { type: 'INTEGER', description: 'Calorías estimadas totales' },
+                                balance: { type: 'STRING', enum: ['verde', 'amarillo', 'rojo'] },
+                                proteinScore: { type: 'INTEGER' },
+                                veggiesScore: { type: 'INTEGER' },
+                                moderationScore: { type: 'INTEGER' },
+                                portionNote: { type: 'STRING', description: 'Porción estimada breve, ej: 1 plato mediano' },
+                                ingredients: {
+                                    type: 'ARRAY',
+                                    items: { type: 'STRING' },
+                                    description: 'Ingredientes detectados o mencionados con cantidad aproximada'
+                                },
+                                shortTip: { type: 'STRING', description: 'Consejo corto y alentador' }
+                            },
+                            required: ['name', 'calories', 'balance', 'proteinScore', 'veggiesScore', 'moderationScore', 'portionNote', 'ingredients', 'shortTip']
+                        }
+                    }
+                };
+
+                const apiKey = geminiApiKey.trim();
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+                const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('No se recibió una respuesta válida de la IA.');
+
+                const parsed = JSON.parse(rawText);
+
+                const newMeal = {
+                    id: generateMealId(),
+                    type: mealType,
+                    name: parsed.name || (activeTab === 'voice' ? voiceInput : (activeTab === 'text' ? textInput : 'Comida registrada')),
+                    calories: Math.max(0, Math.round(Number(parsed.calories) || 0)),
+                    balance: ['verde', 'amarillo', 'rojo'].includes(parsed.balance) ? parsed.balance : 'amarillo',
+                    proteinScore: clampScore(parsed.proteinScore),
+                    veggiesScore: clampScore(parsed.veggiesScore),
+                    moderationScore: clampScore(parsed.moderationScore),
+                    portionNote: parsed.portionNote || 'Porción estándar',
+                    shortTip: parsed.shortTip || '',
+                    ingredients: Array.isArray(parsed.ingredients)
+                        ? parsed.ingredients.map(i => String(i || '').trim()).filter(Boolean)
+                        : [],
+                    thumbnail: activeTab === 'photo' ? selectedPhotoThumb : null,
+                    time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+                    favorito: false
+                };
+
+                const current = getCurrentDayMeals();
+                current.unshift(newMeal);
+                setCurrentDayMeals(current);
+                saveToStorage();
+                renderAll();
+
+                // Sincronizar automáticamente con Firestore si hay sesión iniciada
+                saveMealToCloud(newMeal, selectedDate);
+
+                // Limpiar inputs
+                if (activeTab === 'text') {
+                    document.getElementById('mealTextInput').value = '';
+                } else if (activeTab === 'voice') {
+                    document.getElementById('voiceTranscriptInput').value = '';
+                } else {
+                    clearSelectedPhoto();
+                    document.getElementById('photoNoteInput').value = '';
+                }
+
+                showStatusToast(`¡Sumado! ${newMeal.name} (${newMeal.calories} kcal)`, 'success');
+                setTimeout(hideStatusToast, 3500);
+
+            } catch (error) {
+                console.error('Error analizando comida:', error);
+                const msg = String(error?.message || '');
+                if (msg.includes('400') || msg.includes('403') || msg.includes('API key') || msg.includes('API_KEY')) {
+                    showStatusToast('Falta tu API Key de Gemini o no es válida. Tocá "Meta" arriba a la derecha para configurarla.', 'error');
+                } else {
+                    showStatusToast('No pudimos analizar la comida en este momento. Intentá de nuevo.', 'error');
+                }
+            } finally {
+                setLoadingState(false);
+            }
+        }
+
+        function clampScore(v) {
+            const n = Number(v);
+            if (isNaN(n)) return 5;
+            return Math.min(10, Math.max(1, Math.round(n)));
+        }
+
+        function setLoadingState(loading) {
+            isAnalyzing = loading;
+            const btn = document.getElementById('analyzeBtn');
+            btn.disabled = loading;
+            if (loading) {
+                btn.classList.add('opacity-80', 'cursor-wait');
+                btn.innerHTML = `<div class="spinner"></div><span>Analizando con IA...</span>`;
+            } else {
+                btn.classList.remove('opacity-80', 'cursor-wait');
+                btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Calcular calorías y equilibrio</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        // ============================================================
+        // Renderizado del Dashboard y Lista
+        // ============================================================
+        function renderAll() {
+            updateDateHeaderUI();
+
+            const meals = getCurrentDayMeals();
+            const totalCalories = meals.reduce((sum, m) => sum + (Number(m.calories) || 0), 0);
+            const remaining = dailyTarget - totalCalories;
+            const pct = Math.min(100, Math.round((totalCalories / dailyTarget) * 100));
+
+            document.getElementById('totalCalories').textContent = totalCalories.toLocaleString('es-AR');
+            document.getElementById('targetCaloriesLabel').textContent = dailyTarget.toLocaleString('es-AR');
+
+            const remLabel = document.getElementById('remainingLabel');
+            const remVal = document.getElementById('remainingCalories');
+            const progBar = document.getElementById('calorieProgressBar');
+
+            if (remaining >= 0) {
+                remLabel.textContent = 'Restantes';
+                remVal.textContent = `${remaining.toLocaleString('es-AR')} kcal`;
+                remVal.className = 'text-xl font-bold text-brand-600';
+                progBar.className = 'h-full bg-brand-500 rounded-full transition-all duration-500 ease-out';
+            } else {
+                remLabel.textContent = 'Excedidas';
+                remVal.textContent = `${Math.abs(remaining).toLocaleString('es-AR')} kcal`;
+                remVal.className = 'text-xl font-bold text-amber-600';
+                progBar.className = 'h-full bg-amber-500 rounded-full transition-all duration-500 ease-out';
+            }
+            progBar.style.width = `${pct}%`;
+
+            // Sincronizar total del día seleccionado con el historial calórico
+            if (meals.length > 0 || calorieHistory[selectedDate] !== undefined) {
+                calorieHistory[selectedDate] = totalCalories;
+            }
+
+            renderQuickRepeatBar();
+            renderBalanceTrafficLight(totalCalories, meals);
+            renderMealsList();
+            renderCaloriesChart();
+            renderWeightSection();
+        }
+
+        // ============================================================
+        // Gráficos de Progreso (Chart.js): Diario / Semanal / Mensual
+        // ============================================================
+        function switchChartPeriod(period) {
+            activeChartPeriod = period;
+            const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white text-slate-800 shadow-xs';
+            const inactiveCls = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800';
+            document.getElementById('chartTabDaily').className = period === 'daily' ? activeCls : inactiveCls;
+            document.getElementById('chartTabWeekly').className = period === 'weekly' ? activeCls : inactiveCls;
+            document.getElementById('chartTabMonthly').className = period === 'monthly' ? activeCls : inactiveCls;
+            renderCaloriesChart();
+        }
+
+        function renderCaloriesChart() {
+            const canvas = document.getElementById('caloriesChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            const ctx = canvas.getContext('2d');
+            const meals = getCurrentDayMeals();
+
+            document.getElementById('demoDataBanner').classList.toggle('hidden', !usingDemoData);
+            document.getElementById('chartTargetStat').textContent = `${dailyTarget.toLocaleString('es-AR')} kcal`;
+
+            let labels = [];
+            let data = [];
+            let chartType = 'bar';
+            let targetLine = [];
+
+            if (activeChartPeriod === 'daily') {
+                const mealTypes = ['Desayuno', 'Almuerzo', 'Merienda', 'Cena', 'Snack'];
+                labels = mealTypes;
+                data = mealTypes.map(type =>
+                    meals.filter(m => m.type === type).reduce((sum, m) => sum + (Number(m.calories) || 0), 0)
+                );
+                chartType = 'bar';
+            } else if (activeChartPeriod === 'weekly') {
+                for (let i = 6; i >= 0; i--) {
+                    const iso = getDateOffsetISO(i);
+                    labels.push(i === 0 ? 'Hoy' : formatShortDate(iso));
+                    data.push(calorieHistory[iso] || 0);
+                    targetLine.push(dailyTarget);
+                }
+                chartType = 'bar';
+            } else {
+                for (let i = 29; i >= 0; i--) {
+                    const iso = getDateOffsetISO(i);
+                    labels.push(i === 0 ? 'Hoy' : (i % 5 === 0 ? formatShortDate(iso) : ''));
+                    data.push(calorieHistory[iso] || 0);
+                    targetLine.push(dailyTarget);
+                }
+                chartType = 'line';
+            }
+
+            const nonZero = data.filter(v => v > 0);
+            const avg = nonZero.length ? Math.round(nonZero.reduce((a, b) => a + b, 0) / nonZero.length) : 0;
+            const max = data.length ? Math.max(...data) : 0;
+            document.getElementById('chartAvgStat').textContent = `${avg.toLocaleString('es-AR')} kcal`;
+            document.getElementById('chartMaxStat').textContent = `${max.toLocaleString('es-AR')} kcal`;
+
+            if (caloriesChartInstance) {
+                caloriesChartInstance.destroy();
+            }
+
+            const datasets = [{
+                label: 'Calorías (kcal)',
+                data: data,
+                backgroundColor: chartType === 'bar'
+                    ? data.map(v => (activeChartPeriod !== 'daily' && v > dailyTarget) ? 'rgba(245, 158, 11, 0.8)' : 'rgba(22, 163, 74, 0.8)')
+                    : 'rgba(22, 163, 74, 0.14)',
+                borderColor: '#16a34a',
+                borderWidth: chartType === 'line' ? 2.5 : 0,
+                borderRadius: chartType === 'bar' ? 8 : 0,
+                fill: chartType === 'line',
+                tension: 0.35,
+                pointRadius: chartType === 'line' ? 2.5 : 0,
+                pointBackgroundColor: '#16a34a'
+            }];
+
+            if (activeChartPeriod !== 'daily') {
+                datasets.push({
+                    label: 'Meta diaria',
+                    data: targetLine,
+                    type: 'line',
+                    borderColor: '#94a3b8',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 0,
+                    fill: false
+                });
+            }
+
+            caloriesChartInstance = new Chart(ctx, {
+                type: chartType,
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: activeChartPeriod !== 'daily', position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `${context.dataset.label}: ${Math.round(context.parsed.y)} kcal`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 11 }, color: '#64748b' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11 }, color: '#64748b', maxRotation: 0 }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ============================================================
+        // Seguimiento y Tendencia de Peso (kg)
+        // ============================================================
+        function addWeightEntry() {
+            const kgVal = parseFloat(document.getElementById('weightKgInput').value);
+            const dateVal = document.getElementById('weightDateInput').value || getTodayISO();
+            const err = document.getElementById('weightError');
+
+            if (isNaN(kgVal) || kgVal < 20 || kgVal > 350) {
+                err.textContent = 'Ingresá un peso válido entre 20 y 350 kg.';
+                err.classList.remove('hidden');
+                return;
+            }
+            err.classList.add('hidden');
+
+            const existingIdx = weightEntries.findIndex(w => w.date === dateVal);
+            if (existingIdx >= 0) {
+                weightEntries[existingIdx].kg = Number(kgVal.toFixed(1));
+            } else {
+                weightEntries.push({ id: Date.now().toString(), date: dateVal, kg: Number(kgVal.toFixed(1)) });
+            }
+
+            weightEntries.sort((a, b) => a.date.localeCompare(b.date));
+            usingDemoData = false;
+            saveToStorage();
+            document.getElementById('weightKgInput').value = '';
+            renderWeightSection();
+
+            saveWeightToCloud({ id: dateVal, date: dateVal, kg: Number(kgVal.toFixed(1)) });
+        }
+
+        function deleteWeightEntry(id) {
+            const target = weightEntries.find(w => w.id === id);
+            weightEntries = weightEntries.filter(w => w.id !== id);
+            saveToStorage();
+            renderWeightSection();
+            if (target) {
+                deleteWeightFromCloud(target.date);
+            }
+        }
+
+        // ============================================================
+        // Modal: Editar Comida
+        // ============================================================
+        function openEditMealModal(id) {
+            const meal = getCurrentDayMeals().find(m => m.id === id);
+            if (!meal) return;
+
+            document.getElementById('editMealIdInput').value = meal.id;
+            document.getElementById('editMealNameInput').value = meal.name || '';
+            document.getElementById('editMealTypeInput').value = meal.type || 'Almuerzo';
+            document.getElementById('editMealCaloriesInput').value = meal.calories ?? 0;
+            document.getElementById('editMealPortionInput').value = meal.portionNote || '';
+            document.getElementById('editIngredientInput').value = '';
+            document.getElementById('editMealError').classList.add('hidden');
+            document.getElementById('editMealNotice').classList.add('hidden');
+
+            editingIngredients = Array.isArray(meal.ingredients)
+                ? meal.ingredients.map(i => String(i || '').trim()).filter(Boolean)
+                : [];
+            editingIngredientIndex = -1;
+            editingAiScores = null;
+
+            selectEditBalance(meal.balance || 'amarillo');
+            renderEditIngredientsList();
+            document.getElementById('editMealModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeEditMealModal() {
+            editingIngredientIndex = -1;
+            editingAiScores = null;
+            document.getElementById('editMealModal').classList.add('hidden');
+        }
+
+        function renderEditIngredientsList() {
+            const container = document.getElementById('editIngredientsList');
+            if (!container) return;
+
+            if (editingIngredients.length === 0) {
+                container.innerHTML = `<span class="text-[11px] text-slate-400 italic py-1">Sin ingredientes cargados todavía.</span>`;
+                return;
+            }
+
+            container.innerHTML = editingIngredients.map((ing, idx) => {
+                if (editingIngredientIndex === idx) {
+                    return `
+                        <div class="inline-flex items-center gap-1 bg-white border border-brand-400 rounded-xl px-2 py-1 shadow-xs">
+                            <input type="text" id="inlineEditIngredientInput" value="${escapeHtml(ing)}" onkeydown="handleInlineIngredientKeydown(event, ${idx})" onblur="commitInlineIngredientEdit(${idx})" class="text-xs text-slate-800 bg-transparent focus:outline-none w-32 sm:w-40">
+                            <button type="button" onmousedown="event.preventDefault(); commitInlineIngredientEdit(${idx})" class="text-brand-600 hover:text-brand-700 font-bold text-xs px-0.5" title="Guardar">✓</button>
+                        </div>
+                    `;
+                }
+                return `
+                    <span class="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-slate-700 rounded-xl pl-2.5 pr-1.5 py-1 text-xs font-medium transition-colors">
+                        <button type="button" onclick="startInlineIngredientEdit(${idx})" class="text-left leading-tight hover:text-slate-900" title="Tocá para editar">${escapeHtml(ing)}</button>
+                        <button type="button" onclick="removeEditIngredient(${idx})" class="w-4 h-4 rounded-full hover:bg-rose-100 hover:text-rose-600 text-slate-400 flex items-center justify-center text-xs leading-none" title="Quitar ingrediente">×</button>
+                    </span>
+                `;
+            }).join('');
+
+            if (editingIngredientIndex >= 0) {
+                const inlineInput = document.getElementById('inlineEditIngredientInput');
+                if (inlineInput) {
+                    inlineInput.focus();
+                    inlineInput.select();
+                }
+            }
+        }
+
+        function renderWeightSection() {
+            const initialEl = document.getElementById('weightInitialStat');
+            const currentEl = document.getElementById('weightCurrentStat');
+            const deltaEl = document.getElementById('weightDeltaStat');
+            const badgeEl = document.getElementById('weightTrendBadge');
+            const listEl = document.getElementById('weightHistoryList');
+
+            const sorted = [...weightEntries].sort((a, b) => a.date.localeCompare(b.date));
+
+            if (sorted.length === 0) {
+                initialEl.textContent = '-- kg';
+                currentEl.textContent = '-- kg';
+                deltaEl.textContent = '-- kg';
+                badgeEl.textContent = 'Sin datos';
+                badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+                listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">Aún no registraste pesajes.</p>`;
+            } else {
+                const initial = sorted[0].kg;
+                const current = sorted[sorted.length - 1].kg;
+                const delta = Number((current - initial).toFixed(1));
+                const sign = delta > 0 ? '+' : '';
+
+                initialEl.textContent = `${initial.toFixed(1)} kg`;
+                currentEl.textContent = `${current.toFixed(1)} kg`;
+                deltaEl.textContent = `${sign}${delta.toFixed(1)} kg`;
+
+                if (delta < 0) {
+                    badgeEl.textContent = `Tendencia a la baja (${delta.toFixed(1)} kg)`;
+                    badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700';
+                } else if (delta > 0) {
+                    badgeEl.textContent = `Subió (+${delta.toFixed(1)} kg)`;
+                    badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700';
+                } else {
+                    badgeEl.textContent = 'Estable (0.0 kg)';
+                    badgeEl.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
+                }
+
+                listEl.innerHTML = [...sorted].reverse().map(entry => `
+                    <div class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 border border-slate-100 text-xs">
+                        <span class="font-medium text-slate-500">${formatShortDate(entry.date)} <span class="text-slate-300">(${entry.date})</span></span>
+                        <div class="flex items-center gap-2.5">
+                            <span class="font-bold text-slate-800">${entry.kg.toFixed(1)} kg</span>
+                            <button type="button" onclick="deleteWeightEntry('${entry.id}')" class="text-slate-400 hover:text-rose-600 transition-colors" title="Eliminar registro">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+                lucide.createIcons();
+            }
+
+            const canvas = document.getElementById('weightChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            const ctx = canvas.getContext('2d');
+            if (weightChartInstance) weightChartInstance.destroy();
+
+            weightChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: sorted.map(e => formatShortDate(e.date)),
+                    datasets: [{
+                        label: 'Peso (kg)',
+                        data: sorted.map(e => e.kg),
+                        borderColor: '#16a34a',
+                        backgroundColor: 'rgba(22, 163, 74, 0.12)',
+                        borderWidth: 2.5,
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#16a34a',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `${context.parsed.y.toFixed(1)} kg`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 11 }, color: '#64748b' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11 }, color: '#64748b' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderBalanceTrafficLight(totalCalories, meals) {
+            const red = document.getElementById('lightRed');
+            const yellow = document.getElementById('lightYellow');
+            const green = document.getElementById('lightGreen');
+            const badge = document.getElementById('balanceStatusBadge');
+            const card = document.getElementById('balanceCard');
+            const title = document.getElementById('balanceTipTitle');
+            const text = document.getElementById('balanceTipText');
+            const pillars = document.getElementById('balancePillars');
+
+            red.className = 'w-4 h-4 rounded-full bg-rose-100 transition-all duration-300';
+            yellow.className = 'w-4 h-4 rounded-full bg-amber-100 transition-all duration-300';
+            green.className = 'w-4 h-4 rounded-full bg-emerald-100 transition-all duration-300';
+
+            if (!meals || meals.length === 0) {
+                card.className = 'rounded-2xl p-4 bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors duration-300';
+                badge.textContent = 'Sin datos';
+                badge.className = 'ml-1.5 text-xs font-bold text-slate-500';
+                title.textContent = 'Empezá registrando tu primera comida';
+                text.textContent = 'Subí una foto o escribí lo que comiste y te daré una guía rápida para mantener un buen equilibrio.';
+                pillars.classList.add('hidden');
+                return;
+            }
+
+            const avgP = meals.reduce((s, m) => s + (m.proteinScore || 5), 0) / meals.length;
+            const avgV = meals.reduce((s, m) => s + (m.veggiesScore || 5), 0) / meals.length;
+            const avgM = meals.reduce((s, m) => s + (m.moderationScore || 5), 0) / meals.length;
+
+            pillars.classList.remove('hidden');
+            document.getElementById('pillarProtein').style.width = `${Math.round(avgP * 10)}%`;
+            document.getElementById('pillarVeggies').style.width = `${Math.round(avgV * 10)}%`;
+            document.getElementById('pillarModeration').style.width = `${Math.round(avgM * 10)}%`;
+
+            const overall = (avgP + avgV + avgM) / 3;
+            const overBudgetRatio = totalCalories / dailyTarget;
+
+            let status = 'verde';
+            if (overall < 4.8 || overBudgetRatio > 1.2) {
+                status = 'rojo';
+            } else if (overall < 7.0 || overBudgetRatio > 1.05) {
+                status = 'amarillo';
+            }
+
+            let tip = '';
+            if (avgV <= avgP && avgV <= avgM && avgV < 7) {
+                tip = 'Sumá una buena porción de vegetales o fruta en tu próxima comida para aportar fibra y saciedad.';
+            } else if (avgP <= avgV && avgP <= avgM && avgP < 7) {
+                tip = 'Priorizá una fuente de proteína (huevo, pollo, pescado, legumbres o yogur) para cuidar tu músculo.';
+            } else if (overBudgetRatio > 1.05) {
+                tip = 'Ya superaste un poco la meta de hoy. Una próxima comida liviana con vegetales te ayudará a compensar.';
+            } else {
+                tip = meals[0].shortTip || '¡Muy bien! Seguí combinando proteínas, vegetales y porciones conscientes.';
+            }
+
+            if (status === 'verde') {
+                green.className = 'w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-emerald-200 transition-all duration-300';
+                card.className = 'rounded-2xl p-4 bg-emerald-50/70 border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors duration-300';
+                badge.textContent = 'Equilibrado';
+                badge.className = 'ml-1.5 text-xs font-bold text-emerald-700';
+                title.textContent = '¡Gran día hasta ahora!';
+            } else if (status === 'amarillo') {
+                yellow.className = 'w-4 h-4 rounded-full bg-amber-400 ring-4 ring-amber-200 transition-all duration-300';
+                card.className = 'rounded-2xl p-4 bg-amber-50/70 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors duration-300';
+                badge.textContent = 'Mejorable';
+                badge.className = 'ml-1.5 text-xs font-bold text-amber-700';
+                title.textContent = 'Vas bien, con margen para equilibrar';
+            } else {
+                red.className = 'w-4 h-4 rounded-full bg-rose-500 ring-4 ring-rose-200 transition-all duration-300';
+                card.className = 'rounded-2xl p-4 bg-rose-50/70 border border-rose-200/70 flex flex-col sm:flex-row sm:items-center gap-3.5 transition-colors duration-300';
+                badge.textContent = 'Desbalanceado';
+                badge.className = 'ml-1.5 text-xs font-bold text-rose-700';
+                title.textContent = 'Oportunidad de ajustar en la próxima comida';
+            }
+            text.textContent = tip;
+        }
+
+        function renderMealsList() {
+            const meals = getCurrentDayMeals();
+            const container = document.getElementById('mealsListContainer');
+            const countBadge = document.getElementById('mealsCountBadge');
+            countBadge.textContent = `${meals.length} ${meals.length === 1 ? 'registrada' : 'registradas'}`;
+
+            if (meals.length === 0) {
+                container.innerHTML = `
+                    <div id="emptyMealsState" class="bg-white rounded-3xl p-8 text-center border border-slate-200/70">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="utensils" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-semibold text-slate-700">Aún no registraste comidas en esta fecha</p>
+                        <p class="text-xs text-slate-400 mt-1">Usá el cuadro de arriba para sumar tu primera comida.</p>
+                    </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            const balanceMeta = {
+                verde: { dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/70', label: 'Equilibrada' },
+                amarillo: { dot: 'bg-amber-400', pill: 'bg-amber-50 text-amber-700 border-amber-200/70', label: 'Mejorable' },
+                rojo: { dot: 'bg-rose-500', pill: 'bg-rose-50 text-rose-700 border-rose-200/70', label: 'Desbalanceada' }
+            };
+
+            container.innerHTML = meals.map(meal => {
+                const bm = balanceMeta[meal.balance] || balanceMeta.amarillo;
+                const fav = isMealFavorite(meal);
+                const thumbHtml = meal.thumbnail
+                    ? `<img src="${meal.thumbnail}" alt="${escapeHtml(meal.name)}" class="w-14 h-14 rounded-2xl object-cover shrink-0 border border-slate-200">`
+                    : `<div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                           <i data-lucide="utensils-crossed" class="w-5 h-5"></i>
+                       </div>`;
+
+                const ingredientsText = Array.isArray(meal.ingredients) && meal.ingredients.length > 0
+                    ? `<p class="text-[11px] text-slate-500 mt-1 leading-snug"><span class="font-semibold text-slate-600">Ingredientes:</span> ${escapeHtml(meal.ingredients.join(', '))}</p>`
+                    : '';
+
+                return `
+                    <article class="bg-white rounded-2xl p-4 shadow-xs border border-slate-200/70 flex items-start gap-3.5 fade-in">
+                        ${thumbHtml}
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap mb-0.5">
+                                        <span class="text-[11px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(meal.type)}</span>
+                                        ${meal.time ? `<span class="text-[11px] text-slate-300">•</span><span class="text-[11px] text-slate-400">${escapeHtml(meal.time)}</span>` : ''}
+                                    </div>
+                                    <h3 class="text-sm font-bold text-slate-800 leading-snug">${escapeHtml(meal.name)}</h3>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <span class="text-base font-extrabold text-slate-900">${meal.calories}</span>
+                                    <span class="text-xs font-medium text-slate-400">kcal</span>
+                                </div>
+                            </div>
+                            ${ingredientsText}
+                            <div class="flex items-center justify-between gap-2 mt-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${bm.pill}">
+                                        <span class="w-1.5 h-1.5 rounded-full ${bm.dot}"></span>
+                                        ${bm.label}
+                                    </span>
+                                    <span class="text-[11px] text-slate-500">${escapeHtml(meal.portionNote || '')}</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="toggleFavoriteMeal('${meal.id}')" class="p-1.5 rounded-lg transition-colors ${fav ? 'text-amber-500 bg-amber-50 hover:bg-amber-100' : 'text-slate-400 hover:text-amber-500 hover:bg-amber-50'}" title="${fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
+                                        <svg class="w-4 h-4 ${fav ? 'fill-amber-400 text-amber-500' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                                    </button>
+                                    <button type="button" onclick="openEditMealModal('${meal.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-colors" title="Editar comida">
+                                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                                    </button>
+                                    <button type="button" onclick="deleteMeal('${meal.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Eliminar comida">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function deleteMeal(id) {
+            const current = getCurrentDayMeals();
+            const target = current.find(m => m.id === id);
+            setCurrentDayMeals(current.filter(m => m.id !== id));
+            saveToStorage();
+            renderAll();
+            if (target) {
+                deleteMealFromCloud(target.id);
+            }
+        }
+
+        function handleIngredientInputKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                addEditIngredient();
+            }
+        }
+
+        function addEditIngredient() {
+            const input = document.getElementById('editIngredientInput');
+            const raw = input.value.trim();
+            if (!raw) return;
+
+            // Permitir pegar varios ingredientes separados por coma
+            const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+            parts.forEach(p => editingIngredients.push(p));
+
+            input.value = '';
+            editingIngredientIndex = -1;
+            renderEditIngredientsList();
+            input.focus();
+        }
+
+        function removeEditIngredient(idx) {
+            editingIngredients.splice(idx, 1);
+            if (editingIngredientIndex === idx) editingIngredientIndex = -1;
+            renderEditIngredientsList();
+        }
+
+        function startInlineIngredientEdit(idx) {
+            editingIngredientIndex = idx;
+            renderEditIngredientsList();
+        }
+
+        function handleInlineIngredientKeydown(event, idx) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                commitInlineIngredientEdit(idx);
+            } else if (event.key === 'Escape') {
+                editingIngredientIndex = -1;
+                renderEditIngredientsList();
+            }
+        }
+
+        function commitInlineIngredientEdit(idx) {
+            const input = document.getElementById('inlineEditIngredientInput');
+            if (!input || editingIngredientIndex !== idx) return;
+            const val = input.value.trim();
+            if (val) {
+                editingIngredients[idx] = val;
+            } else {
+                editingIngredients.splice(idx, 1);
+            }
+            editingIngredientIndex = -1;
+            renderEditIngredientsList();
+        }
+
+        async function recalculateMealWithAI() {
+            if (isRecalculatingEdit) return;
+            const err = document.getElementById('editMealError');
+            const notice = document.getElementById('editMealNotice');
+            const btn = document.getElementById('recalculateMealBtn');
+
+            err.classList.add('hidden');
+            notice.classList.add('hidden');
+
+            const apiKey = geminiApiKey.trim();
+            if (!apiKey) {
+                err.textContent = 'Configurá tu clave API de Gemini en "Meta" para recalcular con IA.';
+                err.classList.remove('hidden');
+                return;
+            }
+
+            const mealName = document.getElementById('editMealNameInput').value.trim();
+            const mealType = document.getElementById('editMealTypeInput').value;
+            const pendingInput = document.getElementById('editIngredientInput').value.trim();
+            const ingredientsToUse = [...editingIngredients];
+            if (pendingInput) ingredientsToUse.push(pendingInput);
+
+            if (ingredientsToUse.length === 0 && !mealName) {
+                err.textContent = 'Agregá al menos un ingrediente o un nombre de plato para recalcular.';
+                err.classList.remove('hidden');
+                return;
+            }
+
+            isRecalculatingEdit = true;
+            btn.disabled = true;
+            btn.classList.add('opacity-70', 'cursor-wait');
+            btn.innerHTML = `<span class="w-3 h-3 border-2 border-brand-300 border-t-brand-700 rounded-full animate-spin"></span><span>Calculando...</span>`;
+
+            try {
+                const systemPrompt = `Sos un nutricionista amable y práctico.
+Re-estimá de forma realista las calorías, el equilibrio nutricional y los puntajes de esta comida en base a su lista actualizada de ingredientes y tipo de comida.
+Respondé únicamente en JSON válido.`;
+
+                const userPrompt = `Tipo de comida: ${mealType}.
+Nombre actual: "${mealName || 'Comida'}".
+Ingredientes: ${ingredientsToUse.length > 0 ? ingredientsToUse.join(', ') : mealName}.`;
+
+                const payload = {
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                calories: { type: 'INTEGER', description: 'Calorías totales estimadas' },
+                                balance: { type: 'STRING', enum: ['verde', 'amarillo', 'rojo'] },
+                                proteinScore: { type: 'INTEGER' },
+                                veggiesScore: { type: 'INTEGER' },
+                                moderationScore: { type: 'INTEGER' },
+                                portionNote: { type: 'STRING', description: 'Breve nota de porción estimada' },
+                                shortTip: { type: 'STRING', description: 'Consejo corto y alentador' }
+                            },
+                            required: ['calories', 'balance', 'proteinScore', 'veggiesScore', 'moderationScore', 'portionNote', 'shortTip']
+                        }
+                    }
+                };
+
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error('Respuesta vacía');
+
+                const parsed = JSON.parse(rawText);
+                document.getElementById('editMealCaloriesInput').value = Math.max(0, Math.round(Number(parsed.calories) || 0));
+                selectEditBalance(['verde', 'amarillo', 'rojo'].includes(parsed.balance) ? parsed.balance : 'amarillo');
+                if (parsed.portionNote) {
+                    document.getElementById('editMealPortionInput').value = parsed.portionNote;
+                }
+                editingAiScores = {
+                    proteinScore: clampScore(parsed.proteinScore),
+                    veggiesScore: clampScore(parsed.veggiesScore),
+                    moderationScore: clampScore(parsed.moderationScore),
+                    shortTip: parsed.shortTip || ''
+                };
+
+                if (pendingInput) {
+                    editingIngredients.push(pendingInput);
+                    document.getElementById('editIngredientInput').value = '';
+                    renderEditIngredientsList();
+                }
+
+                notice.textContent = '¡Estimación actualizada! Revisá los campos y tocá "Guardar cambios".';
+                notice.classList.remove('hidden');
+            } catch (e) {
+                console.error('Error recalculando con IA:', e);
+                err.textContent = 'No se pudo recalcular con IA en este momento. Verificá tu API key e intentá de nuevo.';
+                err.classList.remove('hidden');
+            } finally {
+                isRecalculatingEdit = false;
+                btn.disabled = false;
+                btn.classList.remove('opacity-70', 'cursor-wait');
+                btn.innerHTML = `<i data-lucide="sparkles" class="w-3 h-3"></i><span>Recalcular con IA</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function selectEditBalance(value) {
+            editingBalanceValue = ['verde', 'amarillo', 'rojo'].includes(value) ? value : 'amarillo';
+            const base = 'py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all';
+            const inactive = `${base} bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100`;
+
+            document.getElementById('editBalanceGreenBtn').className = editingBalanceValue === 'verde'
+                ? `${base} bg-emerald-50 border-emerald-400 text-emerald-700 ring-2 ring-emerald-200`
+                : inactive;
+            document.getElementById('editBalanceYellowBtn').className = editingBalanceValue === 'amarillo'
+                ? `${base} bg-amber-50 border-amber-400 text-amber-700 ring-2 ring-amber-200`
+                : inactive;
+            document.getElementById('editBalanceRedBtn').className = editingBalanceValue === 'rojo'
+                ? `${base} bg-rose-50 border-rose-400 text-rose-700 ring-2 ring-rose-200`
+                : inactive;
+        }
+
+        function saveEditedMeal() {
+            const id = document.getElementById('editMealIdInput').value;
+            const name = document.getElementById('editMealNameInput').value.trim();
+            const type = document.getElementById('editMealTypeInput').value;
+            const caloriesRaw = parseInt(document.getElementById('editMealCaloriesInput').value, 10);
+            const portionNote = document.getElementById('editMealPortionInput').value.trim();
+            const err = document.getElementById('editMealError');
+
+            // Confirmar cualquier edición inline o texto pendiente en el input de ingredientes
+            if (editingIngredientIndex >= 0) {
+                commitInlineIngredientEdit(editingIngredientIndex);
+            }
+            const pendingIng = document.getElementById('editIngredientInput').value.trim();
+            if (pendingIng) {
+                pendingIng.split(',').map(s => s.trim()).filter(Boolean).forEach(p => editingIngredients.push(p));
+                document.getElementById('editIngredientInput').value = '';
+            }
+
+            if (!name) {
+                err.textContent = 'Ingresá un nombre para la comida.';
+                err.classList.remove('hidden');
+                return;
+            }
+            if (isNaN(caloriesRaw) || caloriesRaw < 0 || caloriesRaw > 5000) {
+                err.textContent = 'Ingresá un valor de calorías válido (entre 0 y 5000).';
+                err.classList.remove('hidden');
+                return;
+            }
+            err.classList.add('hidden');
+
+            const current = getCurrentDayMeals();
+            const idx = current.findIndex(m => m.id === id);
+            if (idx < 0) return;
+
+            const updatedMeal = {
+                ...current[idx],
+                name,
+                type,
+                calories: caloriesRaw,
+                balance: editingBalanceValue,
+                portionNote: portionNote || 'Porción estándar',
+                ingredients: editingIngredients.map(i => String(i || '').trim()).filter(Boolean),
+                proteinScore: editingAiScores
+                    ? editingAiScores.proteinScore
+                    : (editingBalanceValue === 'verde' ? Math.max(current[idx].proteinScore || 7, 7) : (editingBalanceValue === 'amarillo' ? (current[idx].proteinScore || 6) : Math.min(current[idx].proteinScore || 4, 4))),
+                veggiesScore: editingAiScores
+                    ? editingAiScores.veggiesScore
+                    : (editingBalanceValue === 'verde' ? Math.max(current[idx].veggiesScore || 7, 7) : (editingBalanceValue === 'amarillo' ? (current[idx].veggiesScore || 5) : Math.min(current[idx].veggiesScore || 3, 4))),
+                moderationScore: editingAiScores
+                    ? editingAiScores.moderationScore
+                    : (editingBalanceValue === 'verde' ? Math.max(current[idx].moderationScore || 7, 7) : (editingBalanceValue === 'amarillo' ? (current[idx].moderationScore || 6) : Math.min(current[idx].moderationScore || 3, 4))),
+                shortTip: editingAiScores ? (editingAiScores.shortTip || current[idx].shortTip || '') : (current[idx].shortTip || '')
+            };
+
+            current[idx] = updatedMeal;
+            setCurrentDayMeals(current);
+            calorieHistory[selectedDate] = current.reduce((s, m) => s + (Number(m.calories) || 0), 0);
+
+            saveToStorage();
+            renderAll();
+            closeEditMealModal();
+
+            saveMealToCloud(updatedMeal, selectedDate);
+            showStatusToast(`Comida actualizada: ${updatedMeal.name}`, 'success');
+            setTimeout(hideStatusToast, 2600);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ============================================================
+        // Modales: Configuración & Nuevo Día
+        // ============================================================
+        function openSettingsModal() {
+            document.getElementById('targetCaloriesInput').value = dailyTarget;
+            document.getElementById('geminiApiKeyInput').value = geminiApiKey;
+            document.getElementById('settingsError').classList.add('hidden');
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        function setQuickTarget(val) {
+            document.getElementById('targetCaloriesInput').value = val;
+        }
+
+        function saveSettings() {
+            const val = parseInt(document.getElementById('targetCaloriesInput').value, 10);
+            const err = document.getElementById('settingsError');
+            if (isNaN(val) || val < 1200) {
+                err.textContent = 'Para que sea sostenible y seguro, el mínimo recomendado es 1200 kcal.';
+                err.classList.remove('hidden');
+                return;
+            }
+            if (val > 5000) {
+                err.textContent = 'Ingresá un valor menor a 5000 kcal.';
+                err.classList.remove('hidden');
+                return;
+            }
+            dailyTarget = val;
+            geminiApiKey = document.getElementById('geminiApiKeyInput').value.trim();
+            localStorage.setItem(getUserKey(STORAGE_KEY_GEMINI_API_KEY), geminiApiKey);
+            saveToStorage();
+            saveConfigToCloud();
+            renderAll();
+            closeSettingsModal();
+        }
+
+        function openNewDayModal() {
+            document.getElementById('newDayModal').classList.remove('hidden');
+        }
+
+        function closeNewDayModal() {
+            document.getElementById('newDayModal').classList.add('hidden');
+        }
+
+        function confirmNewDay() {
+            const mealsToDelete = [...getCurrentDayMeals()];
+            setCurrentDayMeals([]);
+            calorieHistory[selectedDate] = 0;
+            saveToStorage();
+            renderAll();
+            closeNewDayModal();
+
+            mealsToDelete.forEach(m => {
+                if (m && m.id) deleteMealFromCloud(m.id);
+            });
+        }
+
+        // ============================================================
+        // Cuenta de Usuario, UI de Sincronización & Respaldo JSON
+        // ============================================================
+        function openAccountModal() {
+            document.getElementById('accountFeedback').classList.add('hidden');
+            updateCloudAccountUI();
+            document.getElementById('accountModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeAccountModal() {
+            document.getElementById('accountModal').classList.add('hidden');
+        }
+
+        function showAccountFeedback(message, type = 'info') {
+            const el = document.getElementById('accountFeedback');
+            el.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-700');
+            if (type === 'success') el.classList.add('bg-emerald-50', 'text-emerald-700');
+            else if (type === 'error') el.classList.add('bg-rose-50', 'text-rose-700');
+            else el.classList.add('bg-slate-100', 'text-slate-700');
+            el.textContent = message;
+        }
+
+        function setCloudSyncState(state) {
+            cloudSyncState = state;
+            updateCloudAccountUI();
+        }
+
+        function markLastCloudSyncNow() {
+            const now = new Date();
+            lastCloudSync = now.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            localStorage.setItem(getUserKey(STORAGE_KEY_LAST_SYNC), lastCloudSync);
+            updateCloudAccountUI();
+        }
+
+        function updateCloudAccountUI() {
+            const dot = document.getElementById('cloudStatusDot');
+            const dotMobile = document.getElementById('cloudStatusDotMobile');
+            const accountDot = document.getElementById('accountSyncDot');
+            const statusText = document.getElementById('accountSyncStatusText');
+            const lastSyncEl = document.getElementById('accountLastSyncText');
+            const headerLabel = document.getElementById('headerUserLabel');
+            const headerAvatar = document.getElementById('headerUserAvatar');
+            const headerAvatarMobile = document.getElementById('headerUserAvatarMobile');
+            const modalAvatar = document.getElementById('accountModalAvatar');
+            const modalName = document.getElementById('accountModalName');
+            const modalEmail = document.getElementById('accountModalEmail');
+            const logoutBtn = document.getElementById('accountLogoutBtn');
+            const signInBtn = document.getElementById('accountSignInBtn');
+            const manualSyncBtn = document.getElementById('manualSyncBtn');
+
+            let dotClass = 'w-2 h-2 rounded-full bg-slate-400';
+            let bigDotClass = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
+            let stateLabel = 'Modo local (solo este dispositivo)';
+
+            if (currentUser) {
+                if (cloudSyncState === 'syncing') {
+                    dotClass = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+                    bigDotClass = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0';
+                    stateLabel = 'Sincronizando con la nube...';
+                } else if (cloudSyncState === 'error') {
+                    dotClass = 'w-2 h-2 rounded-full bg-rose-500';
+                    bigDotClass = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
+                    stateLabel = 'Error de sincronización (reintentá)';
+                } else {
+                    dotClass = 'w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-200';
+                    bigDotClass = 'w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0';
+                    stateLabel = 'Sincronizado en la nube';
+                }
+            }
+
+            if (dot) dot.className = dotClass;
+            if (dotMobile) dotMobile.className = dotClass;
+            if (accountDot) accountDot.className = bigDotClass;
+            if (statusText) statusText.textContent = stateLabel;
+            if (lastSyncEl) {
+                lastSyncEl.textContent = lastCloudSync
+                    ? `Última sincronización: ${lastCloudSync}`
+                    : 'Última sincronización: nunca';
+            }
+
+            const renderAvatar = (el, sizeClass) => {
+                if (!el) return;
+                if (currentUser && currentUser.photoURL) {
+                    el.innerHTML = `<img src="${escapeHtml(currentUser.photoURL)}" alt="Avatar" class="w-full h-full object-cover">`;
+                } else {
+                    const initial = currentUser
+                        ? ((currentUser.displayName || currentUser.email || 'U').charAt(0).toUpperCase())
+                        : 'L';
+                    el.textContent = initial;
+                }
+                if (sizeClass) el.className = sizeClass;
+            };
+
+            if (currentUser) {
+                const displayName = currentUser.displayName || currentUser.email?.split('@')[0] || 'Usuario';
+                if (headerLabel) headerLabel.textContent = displayName;
+                if (modalName) modalName.textContent = displayName;
+                if (modalEmail) modalEmail.textContent = currentUser.email || '';
+                if (logoutBtn) logoutBtn.classList.remove('hidden');
+                if (signInBtn) signInBtn.classList.add('hidden');
+                if (manualSyncBtn) manualSyncBtn.classList.remove('hidden');
+            } else {
+                if (headerLabel) headerLabel.textContent = 'Local';
+                if (modalName) modalName.textContent = 'Modo local';
+                if (modalEmail) modalEmail.textContent = 'Sin sesión iniciada';
+                if (logoutBtn) logoutBtn.classList.add('hidden');
+                if (signInBtn) signInBtn.classList.remove('hidden');
+                if (manualSyncBtn) manualSyncBtn.classList.add('hidden');
+            }
+
+            renderAvatar(headerAvatar);
+            renderAvatar(headerAvatarMobile);
+            renderAvatar(modalAvatar);
+        }
+
+        function showAuthOverlayFromAccount() {
+            closeAccountModal();
+            isLocalGuestMode = false;
+            document.getElementById('authOverlay').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function continueInLocalMode() {
+            isLocalGuestMode = true;
+            document.getElementById('authOverlay').classList.add('hidden');
+            updateCloudAccountUI();
+        }
+
+        function switchAuthTab(mode) {
+            authMode = mode;
+            const activeCls = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all bg-white text-slate-800 shadow-xs';
+            const inactiveCls = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all text-slate-500 hover:text-slate-800';
+            document.getElementById('authTabLogin').className = mode === 'login' ? activeCls : inactiveCls;
+            document.getElementById('authTabRegister').className = mode === 'register' ? activeCls : inactiveCls;
+            document.getElementById('authSubmitBtn').innerHTML = `<span>${mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</span>`;
+            document.getElementById('forgotPasswordBtn').classList.toggle('hidden', mode !== 'login');
+            document.getElementById('authErrorBox').classList.add('hidden');
+            document.getElementById('authSuccessBox').classList.add('hidden');
+        }
+
+        // Stubs que serán reemplazados por el módulo de Firebase
+        function saveConfigToCloud() { if (window.__fbSaveConfig) return window.__fbSaveConfig(); }
+        function saveMealToCloud(meal, dateISO) { if (window.__fbSaveMeal) return window.__fbSaveMeal(meal, dateISO); }
+        function deleteMealFromCloud(mealId) { if (window.__fbDeleteMeal) return window.__fbDeleteMeal(mealId); }
+        function saveWeightToCloud(entry) { if (window.__fbSaveWeight) return window.__fbSaveWeight(entry); }
+        function deleteWeightFromCloud(dateISO) { if (window.__fbDeleteWeight) return window.__fbDeleteWeight(dateISO); }
+        function manualCloudSync() { if (window.__fbManualSync) return window.__fbManualSync(); }
+        function handleEmailAuthSubmit(e) { if (window.__fbEmailAuth) return window.__fbEmailAuth(e); }
+        function handleGoogleSignIn() { if (window.__fbGoogleAuth) return window.__fbGoogleAuth(); }
+        function handlePasswordReset() { if (window.__fbPasswordReset) return window.__fbPasswordReset(); }
+        function signOutUser() { if (window.__fbSignOut) return window.__fbSignOut(); }
+
+        function exportBackupJSON() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                dailyTarget,
+                mealsByDate,
+                favorites,
+                calorieHistory,
+                weightEntries
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mi-diario-respaldo-${getTodayISO()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showAccountFeedback('Archivo de respaldo descargado correctamente.', 'success');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (typeof data.dailyTarget === 'number' && data.dailyTarget >= 1200) {
+                        dailyTarget = data.dailyTarget;
+                    }
+                    if (data.mealsByDate && typeof data.mealsByDate === 'object') {
+                        mealsByDate = data.mealsByDate;
+                    } else if (Array.isArray(data.meals)) {
+                        mealsByDate[getTodayISO()] = data.meals.map(m => ({ ...m, id: m.id || generateMealId() }));
+                    }
+                    if (Array.isArray(data.favorites)) favorites = data.favorites;
+                    if (data.calorieHistory && typeof data.calorieHistory === 'object') calorieHistory = data.calorieHistory;
+                    if (Array.isArray(data.weightEntries)) weightEntries = data.weightEntries;
+                    usingDemoData = false;
+                    saveToStorage();
+                    renderAll();
+
+                    // Si hay sesión iniciada, subir lo importado a Firestore
+                    if (currentUser) {
+                        saveConfigToCloud();
+                        Object.keys(mealsByDate).forEach(dateKey => {
+                            (mealsByDate[dateKey] || []).forEach(m => saveMealToCloud(m, dateKey));
+                        });
+                        weightEntries.forEach(w => saveWeightToCloud(w));
+                    }
+
+                    showAccountFeedback('Respaldo importado con éxito.', 'success');
+                } catch (err) {
+                    showAccountFeedback('El archivo seleccionado no es un respaldo JSON válido.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+    </script>
+
+    <!-- ============================================================
+         Firebase Auth + Cloud Firestore (SDK Modular v10.12.2)
+         ============================================================ -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import {
+            getAuth,
+            onAuthStateChanged,
+            signInWithEmailAndPassword,
+            createUserWithEmailAndPassword,
+            signInWithPopup,
+            GoogleAuthProvider,
+            sendPasswordResetEmail,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            deleteDoc,
+            collection,
+            getDocs,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // ------------------------------------------------------------
+        // Configuración de tu proyecto en Firebase Console
+        // ------------------------------------------------------------
+        const firebaseConfig = {
+            apiKey: "AIzaSyCLCgXGx04jLco_U2FZzKgRyfDeFqZKmFs",
+            authDomain: "mi-registro-calorico.firebaseapp.com",
+            projectId: "mi-registro-calorico",
+            storageBucket: "mi-registro-calorico.firebasestorage.app",
+            messagingSenderId: "822551282851",
+            appId: "1:822551282851:web:72488e77e8764d23ebab16",
+            measurementId: "G-JJZQ6QN2CG"
+        };
+
+        const isPlaceholderConfig = !firebaseConfig.apiKey || firebaseConfig.apiKey === "TU_API_KEY";
+
+        let auth = null;
+        let db = null;
+        let unsubConfig = null;
+        let unsubMeals = null;
+        let unsubWeights = null;
+
+        function mapAuthErrorToSpanish(err) {
+            const code = err?.code || '';
+            if (code === 'auth/invalid-email') return 'El correo electrónico no tiene un formato válido.';
+            if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+                return 'Correo o contraseña incorrectos.';
+            }
+            if (code === 'auth/email-already-in-use') return 'Ese correo ya está registrado. Probá iniciar sesión.';
+            if (code === 'auth/weak-password') return 'La contraseña debe tener al menos 6 caracteres.';
+            if (code === 'auth/popup-closed-by-user') return 'Se cerró la ventana de Google antes de completar el ingreso.';
+            if (code === 'auth/popup-blocked') return 'El navegador bloqueó la ventana de Google. Permití las ventanas emergentes o usá correo y contraseña.';
+            if (code === 'auth/operation-not-allowed') return 'Este método de inicio de sesión no está habilitado en Firebase Console (Authentication → Sign-in method).';
+            if (code === 'auth/unauthorized-domain') return `Este dominio (${window.location.hostname}) no está autorizado en Firebase Console (Authentication → Settings → Authorized domains).`;
+            if (code === 'auth/network-request-failed') return 'Error de conexión. Verificá tu internet e intentá de nuevo.';
+            if (code === 'auth/too-many-requests') return 'Demasiados intentos seguidos. Esperá un momento y volvé a probar.';
+            console.error('Firebase Auth error:', code, err?.message);
+            return `No se pudo completar la operación (${code || 'error desconocido'}). Revisá los datos e intentá de nuevo.`;
+        }
+
+        function showAuthError(msg) {
+            const box = document.getElementById('authErrorBox');
+            const ok = document.getElementById('authSuccessBox');
+            if (ok) ok.classList.add('hidden');
+            if (box) {
+                box.textContent = msg;
+                box.classList.remove('hidden');
+            }
+        }
+
+        function showAuthSuccess(msg) {
+            const box = document.getElementById('authSuccessBox');
+            const err = document.getElementById('authErrorBox');
+            if (err) err.classList.add('hidden');
+            if (box) {
+                box.textContent = msg;
+                box.classList.remove('hidden');
+            }
+        }
+
+        function clearFirestoreListeners() {
+            if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+            if (unsubMeals) { unsubMeals(); unsubMeals = null; }
+            if (unsubWeights) { unsubWeights(); unsubWeights = null; }
+        }
+
+        function recomputeCalorieHistoryFromMeals() {
+            const newHist = {};
+            Object.keys(mealsByDate).forEach(dateKey => {
+                newHist[dateKey] = (mealsByDate[dateKey] || []).reduce((s, m) => s + (Number(m.calories) || 0), 0);
+            });
+            calorieHistory = newHist;
+        }
+
+        function attachUserListeners(uid) {
+            clearFirestoreListeners();
+            setCloudSyncState('syncing');
+
+            // 1. Config del usuario (meta, favoritos, geminiApiKey)
+            const configRef = doc(db, 'usuarios', uid);
+            unsubConfig = onSnapshot(configRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (typeof data.dailyTarget === 'number' && data.dailyTarget >= 1200) {
+                        dailyTarget = data.dailyTarget;
+                    }
+                    if (Array.isArray(data.favorites)) {
+                        favorites = data.favorites;
+                    }
+                    if (typeof data.geminiApiKey === 'string') {
+                        geminiApiKey = data.geminiApiKey;
+                        localStorage.setItem(getUserKey(STORAGE_KEY_GEMINI_API_KEY), geminiApiKey);
+                    }
+                }
+                saveToStorage();
+                renderAll();
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            }, (err) => {
+                console.error('Error escuchando config:', err);
+                setCloudSyncState('error');
+            });
+
+            // 2. Subcolección de comidas
+            const mealsCol = collection(db, 'usuarios', uid, 'comidas');
+            unsubMeals = onSnapshot(mealsCol, (snap) => {
+                const grouped = {};
+                snap.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    const dateISO = String(d.date || getTodayISO()).slice(0, 10);
+                    const id = d.id || docSnap.id;
+
+                    // Conservar miniatura local si existe (no guardamos base64 en Firestore)
+                    const localExisting = (mealsByDate[dateISO] || []).find(m => m.id === id);
+
+                    if (!grouped[dateISO]) grouped[dateISO] = [];
+                    grouped[dateISO].push({
+                        id,
+                        type: d.type || 'Comida',
+                        name: d.name || 'Comida registrada',
+                        calories: Math.max(0, Math.round(Number(d.calories) || 0)),
+                        balance: ['verde', 'amarillo', 'rojo'].includes(d.balance) ? d.balance : 'amarillo',
+                        proteinScore: clampScore(d.proteinScore),
+                        veggiesScore: clampScore(d.veggiesScore),
+                        moderationScore: clampScore(d.moderationScore),
+                        portionNote: d.portionNote || 'Porción estándar',
+                        shortTip: d.shortTip || '',
+                        ingredients: Array.isArray(d.ingredients) ? d.ingredients : [],
+                        time: d.time || '',
+                        thumbnail: localExisting?.thumbnail || null,
+                        updatedAt: d.updatedAt || 0
+                    });
+                });
+
+                Object.keys(grouped).forEach(k => {
+                    grouped[k].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                });
+
+                mealsByDate = grouped;
+                usingDemoData = false;
+                recomputeCalorieHistoryFromMeals();
+                saveToStorage();
+                renderAll();
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            }, (err) => {
+                console.error('Error escuchando comidas:', err);
+                setCloudSyncState('error');
+            });
+
+            // 3. Subcolección de pesos
+            const weightsCol = collection(db, 'usuarios', uid, 'pesos');
+            unsubWeights = onSnapshot(weightsCol, (snap) => {
+                const list = [];
+                snap.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    const kg = Number(d.kg);
+                    if (isNaN(kg)) return;
+                    list.push({
+                        id: d.id || docSnap.id,
+                        date: String(d.date || docSnap.id).slice(0, 10),
+                        kg: Number(kg.toFixed(1))
+                    });
+                });
+                weightEntries = list.sort((a, b) => a.date.localeCompare(b.date));
+                saveToStorage();
+                renderWeightSection();
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            }, (err) => {
+                console.error('Error escuchando pesos:', err);
+                setCloudSyncState('error');
+            });
+        }
+
+        // Funciones de escritura a Firestore (expuestas al script global)
+        window.__fbSaveConfig = async () => {
+            if (!db || !currentUser) return;
+            setCloudSyncState('syncing');
+            try {
+                await setDoc(doc(db, 'usuarios', currentUser.uid), {
+                    dailyTarget,
+                    favorites,
+                    geminiApiKey,
+                    updatedAt: Date.now()
+                }, { merge: true });
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            } catch (e) {
+                console.error('Error guardando config en Firestore:', e);
+                setCloudSyncState('error');
+            }
+        };
+
+        window.__fbSaveMeal = async (meal, dateISO) => {
+            if (!db || !currentUser || !meal?.id) return;
+            setCloudSyncState('syncing');
+            try {
+                const payload = {
+                    id: meal.id,
+                    date: dateISO || selectedDate || getTodayISO(),
+                    type: meal.type || 'Comida',
+                    name: meal.name || '',
+                    calories: Math.max(0, Math.round(Number(meal.calories) || 0)),
+                    balance: ['verde', 'amarillo', 'rojo'].includes(meal.balance) ? meal.balance : 'amarillo',
+                    proteinScore: clampScore(meal.proteinScore),
+                    veggiesScore: clampScore(meal.veggiesScore),
+                    moderationScore: clampScore(meal.moderationScore),
+                    portionNote: meal.portionNote || 'Porción estándar',
+                    shortTip: meal.shortTip || '',
+                    ingredients: Array.isArray(meal.ingredients) ? meal.ingredients : [],
+                    time: meal.time || '',
+                    updatedAt: Date.now()
+                };
+                await setDoc(doc(db, 'usuarios', currentUser.uid, 'comidas', meal.id), payload, { merge: true });
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            } catch (e) {
+                console.error('Error guardando comida en Firestore:', e);
+                setCloudSyncState('error');
+            }
+        };
+
+        window.__fbDeleteMeal = async (mealId) => {
+            if (!db || !currentUser || !mealId) return;
+            setCloudSyncState('syncing');
+            try {
+                await deleteDoc(doc(db, 'usuarios', currentUser.uid, 'comidas', mealId));
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            } catch (e) {
+                console.error('Error eliminando comida en Firestore:', e);
+                setCloudSyncState('error');
+            }
+        };
+
+        window.__fbSaveWeight = async (entry) => {
+            if (!db || !currentUser || !entry?.date) return;
+            setCloudSyncState('syncing');
+            try {
+                await setDoc(doc(db, 'usuarios', currentUser.uid, 'pesos', entry.date), {
+                    id: entry.id || entry.date,
+                    date: entry.date,
+                    kg: Number(Number(entry.kg).toFixed(1)),
+                    updatedAt: Date.now()
+                }, { merge: true });
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            } catch (e) {
+                console.error('Error guardando peso en Firestore:', e);
+                setCloudSyncState('error');
+            }
+        };
+
+        window.__fbDeleteWeight = async (dateISO) => {
+            if (!db || !currentUser || !dateISO) return;
+            setCloudSyncState('syncing');
+            try {
+                await deleteDoc(doc(db, 'usuarios', currentUser.uid, 'pesos', dateISO));
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+            } catch (e) {
+                console.error('Error eliminando peso en Firestore:', e);
+                setCloudSyncState('error');
+            }
+        };
+
+        window.__fbManualSync = async () => {
+            if (!db || !currentUser) return;
+            const btn = document.getElementById('manualSyncBtn');
+            btn.disabled = true;
+            setCloudSyncState('syncing');
+            try {
+                await getDoc(doc(db, 'usuarios', currentUser.uid));
+                await getDocs(collection(db, 'usuarios', currentUser.uid, 'comidas'));
+                await getDocs(collection(db, 'usuarios', currentUser.uid, 'pesos'));
+                setCloudSyncState('synced');
+                markLastCloudSyncNow();
+                showAccountFeedback('Datos actualizados desde la nube.', 'success');
+            } catch (e) {
+                console.error('Error en sincronización manual:', e);
+                setCloudSyncState('error');
+                showAccountFeedback('No se pudo sincronizar ahora. Revisá tu conexión.', 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        // Funciones de autenticación (expuestas al script global)
+        window.__fbEmailAuth = async (e) => {
+            e.preventDefault();
+            if (isPlaceholderConfig || !auth) {
+                showAuthError('Primero pegá tu firebaseConfig real en el código HTML.');
+                return;
+            }
+            const email = document.getElementById('authEmailInput').value.trim();
+            const password = document.getElementById('authPasswordInput').value;
+            const btn = document.getElementById('authSubmitBtn');
+            btn.disabled = true;
+            document.getElementById('authErrorBox').classList.add('hidden');
+            document.getElementById('authSuccessBox').classList.add('hidden');
+
+            try {
+                if (authMode === 'register') {
+                    await createUserWithEmailAndPassword(auth, email, password);
+                } else {
+                    await signInWithEmailAndPassword(auth, email, password);
+                }
+            } catch (err) {
+                showAuthError(mapAuthErrorToSpanish(err));
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.__fbGoogleAuth = async () => {
+            if (isPlaceholderConfig || !auth) {
+                showAuthError('Primero pegá tu firebaseConfig real en el código HTML.');
+                return;
+            }
+            const btn = document.getElementById('googleSignInBtn');
+            btn.disabled = true;
+            document.getElementById('authErrorBox').classList.add('hidden');
+            try {
+                const provider = new GoogleAuthProvider();
+                await signInWithPopup(auth, provider);
+            } catch (err) {
+                showAuthError(mapAuthErrorToSpanish(err));
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.__fbPasswordReset = async () => {
+            if (isPlaceholderConfig || !auth) {
+                showAuthError('Primero pegá tu firebaseConfig real en el código HTML.');
+                return;
+            }
+            const email = document.getElementById('authEmailInput').value.trim();
+            if (!email) {
+                showAuthError('Escribí tu correo electrónico arriba para enviarte el enlace de recuperación.');
+                return;
+            }
+            try {
+                await sendPasswordResetEmail(auth, email);
+                showAuthSuccess('Te enviamos un correo para restablecer tu contraseña.');
+            } catch (err) {
+                showAuthError(mapAuthErrorToSpanish(err));
+            }
+        };
+
+        window.__fbSignOut = async () => {
+            if (!auth) return;
+            clearFirestoreListeners();
+            closeAccountModal();
+            await signOut(auth);
+        };
+
+        // Inicialización de Firebase
+        if (isPlaceholderConfig) {
+            document.getElementById('firebaseSetupNotice').classList.remove('hidden');
+            document.getElementById('authOverlay').classList.remove('hidden');
+            lucide.createIcons();
+        } else {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            onAuthStateChanged(auth, (user) => {
+                if (user) {
+                    currentUser = user;
+                    isLocalGuestMode = false;
+                    document.getElementById('authOverlay').classList.add('hidden');
+                    loadFromStorage(); // carga instantánea desde caché del usuario
+                    renderAll();
+                    attachUserListeners(user.uid); // sincronización real-time con Firestore
+                    updateCloudAccountUI();
+                } else {
+                    clearFirestoreListeners();
+                    currentUser = null;
+                    setCloudSyncState('local');
+                    if (!isLocalGuestMode) {
+                        document.getElementById('authOverlay').classList.remove('hidden');
+                    }
+                    loadFromStorage();
+                    renderAll();
+                    updateCloudAccountUI();
+                }
+                lucide.createIcons();
+            });
+        }
+    </script>
+</body>
+</html>
